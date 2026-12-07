@@ -43,7 +43,7 @@ class ProductsView extends GetView<ProductController> {
         ],
       ),
       body: Obx(() {
-        if (controller.isLoading.value) {
+        if (controller.isLoading.value && controller.products.isEmpty) {
           return const _LoadingState();
         }
 
@@ -54,35 +54,53 @@ class ProductsView extends GetView<ProductController> {
           );
         }
 
-        if (controller.products.isEmpty) {
-          return RefreshIndicator(
-            onRefresh: () => controller.fetchProducts(showLoader: false),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: const [
-                SizedBox(height: 120),
-                _EmptyState(),
-              ],
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: _SyncStatsBar(
+                totalCount: controller.totalCount,
+                syncedCount: controller.syncedCount,
+                pendingCount: controller.pendingCount.value,
+                isSyncing: controller.isSyncing.value,
+                onSync: () => controller.sync(showFeedback: true),
+              ),
             ),
-          );
-        }
-
-        return RefreshIndicator(
-          onRefresh: () => controller.fetchProducts(showLoader: false),
-          child: ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-            itemCount: controller.products.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final product = controller.products[index];
-              return _ProductCard(
-                product: product,
-                onEdit: () => _openProductSheet(context, product: product),
-                onDelete: () => _confirmDelete(context, product),
-              );
-            },
-          ),
+            Expanded(
+              child: controller.products.isEmpty
+                  ? RefreshIndicator(
+                      onRefresh: () => controller.sync(),
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          SizedBox(height: 96),
+                          _EmptyState(),
+                        ],
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: () => controller.sync(),
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                        itemCount: controller.products.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final product = controller.products[index];
+                          return _ProductCard(
+                            product: product,
+                            onEdit: () =>
+                                _openProductSheet(context, product: product),
+                            onDelete: () => _showDualDeleteDialog(
+                              context,
+                              product,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+            ),
+          ],
         );
       }),
       floatingActionButton: FloatingActionButton.extended(
@@ -108,34 +126,64 @@ class ProductsView extends GetView<ProductController> {
     );
   }
 
-  Future<void> _confirmDelete(
+  Future<void> _showDualDeleteDialog(
     BuildContext context,
     ProductModel product,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final choice = await showDialog<_DeleteOption>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تأكيد الحذف'),
-        content: const Text('هل أنت متأكد من حذف هذا المنتج؟'),
+        title: const Row(
+          children: [
+            Icon(Icons.delete_outline_rounded, color: AppTheme.errorColor),
+            SizedBox(width: 8),
+            Text('حذف المنتج'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'اختر طريقة حذف "${product.name}":',
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            _DeleteChoiceTile(
+              icon: Icons.phonelink_erase_rounded,
+              color: const Color(0xFFB45309),
+              title: 'إزالة من هذا الجهاز فقط',
+              subtitle: 'سيُزال المنتج من هاتفك حالياً دون حذفه من الخادم.',
+              onTap: () => Navigator.of(dialogContext).pop(_DeleteOption.local),
+            ),
+            const SizedBox(height: 10),
+            _DeleteChoiceTile(
+              icon: Icons.delete_forever_rounded,
+              color: AppTheme.errorColor,
+              title: 'حذف نهائي',
+              subtitle: 'سيُحذف المنتج نهائياً من جهازك ومن الخادم.',
+              onTap: () =>
+                  Navigator.of(dialogContext).pop(_DeleteOption.permanent),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.errorColor,
-              minimumSize: const Size(88, 42),
-            ),
-            child: const Text('حذف'),
           ),
         ],
       ),
     );
 
-    if (confirmed == true) {
-      await controller.deleteProduct(product.id);
+    if (choice == _DeleteOption.local) {
+      await controller.deleteLocallyOnly(product);
+    } else if (choice == _DeleteOption.permanent) {
+      await controller.deletePermanently(product);
     }
   }
 
@@ -165,6 +213,290 @@ class ProductsView extends GetView<ProductController> {
     if (confirmed == true) {
       await controller.logout();
     }
+  }
+}
+
+enum _DeleteOption { local, permanent }
+
+class _DeleteChoiceTile extends StatelessWidget {
+  const _DeleteChoiceTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SyncStatsBar extends StatefulWidget {
+  const _SyncStatsBar({
+    required this.totalCount,
+    required this.syncedCount,
+    required this.pendingCount,
+    required this.isSyncing,
+    required this.onSync,
+  });
+
+  final int totalCount;
+  final int syncedCount;
+  final int pendingCount;
+  final bool isSyncing;
+  final VoidCallback onSync;
+
+  @override
+  State<_SyncStatsBar> createState() => _SyncStatsBarState();
+}
+
+class _SyncStatsBarState extends State<_SyncStatsBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spinController;
+
+  @override
+  void initState() {
+    super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    if (widget.isSyncing) {
+      _spinController.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SyncStatsBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isSyncing && !_spinController.isAnimating) {
+      _spinController.repeat();
+    } else if (!widget.isSyncing && _spinController.isAnimating) {
+      _spinController.stop();
+      _spinController.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spinController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 10,
+          children: [
+            Wrap(
+              spacing: 14,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _StatPill(
+                  label: 'الإجمالي',
+                  count: widget.totalCount,
+                  dotColor: AppTheme.primaryColor,
+                ),
+                _StatPill(
+                  label: 'متزامن',
+                  count: widget.syncedCount,
+                  dotColor: AppTheme.successColor,
+                ),
+                _StatPill(
+                  label: 'بانتظار المزامنة',
+                  count: widget.pendingCount,
+                  dotColor: const Color(0xFFD97706),
+                ),
+              ],
+            ),
+            FilledButton.tonalIcon(
+              onPressed: widget.isSyncing ? null : widget.onSync,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: RotationTransition(
+                turns: _spinController,
+                child: const Icon(Icons.sync_rounded, size: 18),
+              ),
+              label: Text(widget.isSyncing ? 'جاري المزامنة' : 'مزامنة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  const _StatPill({
+    required this.label,
+    required this.count,
+    required this.dotColor,
+  });
+
+  final String label;
+  final int count;
+  final Color dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: dotColor,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ',
+          style: const TextStyle(
+            fontSize: 13,
+            color: AppTheme.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        Text(
+          '$count',
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: AppTheme.textPrimary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SyncStatusBadge extends StatelessWidget {
+  const _SyncStatusBadge({required this.status});
+
+  final SyncStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color color, String label, IconData icon) = switch (status) {
+      SyncStatus.synced => (
+        AppTheme.successColor,
+        'متزامن',
+        Icons.cloud_done_outlined,
+      ),
+      SyncStatus.pendingCreate => (
+        const Color(0xFFD97706),
+        'بانتظار الرفع',
+        Icons.cloud_upload_outlined,
+      ),
+      SyncStatus.pendingUpdate => (
+        const Color(0xFF1D4ED8),
+        'بانتظار التحديث',
+        Icons.sync_problem_outlined,
+      ),
+      SyncStatus.pendingDelete => (
+        AppTheme.errorColor,
+        'بانتظار الحذف',
+        Icons.delete_outline_rounded,
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -351,24 +683,32 @@ class _ProductCard extends StatelessWidget {
                       color: AppTheme.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.scaffoldBackground,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'السعر: ${_formatPrice(product.price)}',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryColor,
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.scaffoldBackground,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'السعر: ${_formatPrice(product.price)}',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.primaryColor,
+                          ),
+                        ),
                       ),
-                    ),
+                      _SyncStatusBadge(status: product.syncStatus),
+                    ],
                   ),
                 ],
               ),
