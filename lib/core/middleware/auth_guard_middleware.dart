@@ -24,7 +24,7 @@ class GuestMiddleware extends GetMiddleware {
   RouteSettings? redirect(String? route) {
     final tokenStorage = Get.find<TokenStorageService>();
     if (tokenStorage.hasValidSession) {
-      return const RouteSettings(name: AppRoutes.products);
+      return const RouteSettings(name: AppRoutes.main);
     }
     return null;
   }

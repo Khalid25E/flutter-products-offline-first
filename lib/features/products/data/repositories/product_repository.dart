@@ -14,6 +14,16 @@ class ProductMutationResult {
   final ProductModel? product;
 }
 
+class ProductSyncResult {
+  const ProductSyncResult({
+    required this.products,
+    required this.pushedCount,
+  });
+
+  final List<ProductModel> products;
+  final int pushedCount;
+}
+
 class ProductRepository {
   ProductRepository({
     required this._dioClient,
@@ -80,6 +90,35 @@ class ProductRepository {
     }
   }
 
+  Future<ProductModel?> getProductByBarcode(String barcode) async {
+    final normalized = barcode.trim();
+    if (normalized.isEmpty) return null;
+
+    final local = await _localSource.getVisibleProducts();
+    for (final product in local) {
+      if (product.barcode?.trim().toLowerCase() == normalized.toLowerCase()) {
+        return product;
+      }
+    }
+
+    try {
+      final response = await _dioClient.dio.get(
+        ApiConfig.productByBarcodeEndpoint(normalized),
+      );
+      final data = response.data;
+      if (data is Map) {
+        final remote = ProductModel.fromServerJson(
+          Map<String, dynamic>.from(data),
+        );
+        await _localSource.upsertProduct(remote);
+        return remote;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<ProductModel?> _postRemoteProduct(ProductModel product) async {
     try {
       final response = await _dioClient.dio.post(
@@ -120,12 +159,24 @@ class ProductRepository {
   Future<ProductMutationResult> addProduct({
     required String name,
     required double price,
+    double costPrice = 0.0,
+    int stockQuantity = 0,
+    int minStockAlert = 5,
+    String? barcode,
+    int? categoryId,
+    String? categoryName,
     required bool isOnline,
     Future<void> Function()? onLocalSaved,
   }) async {
     final localProduct = ProductModel.createLocal(
       name: name,
       price: price,
+      costPrice: costPrice,
+      stockQuantity: stockQuantity,
+      minStockAlert: minStockAlert,
+      barcode: barcode,
+      categoryId: categoryId,
+      categoryName: categoryName,
     );
 
     await _localSource.upsertProduct(localProduct);
@@ -145,6 +196,7 @@ class ProductRepository {
       if (remoteProduct != null && remoteProduct.serverId != null) {
         final syncedProduct = remoteProduct.copyWith(
           localId: ProductModel.serverLocalId(remoteProduct.serverId!),
+          categoryName: remoteProduct.categoryName ?? categoryName,
           syncStatus: SyncStatus.synced,
           updatedAt: DateTime.now(),
         );
@@ -156,7 +208,6 @@ class ProductRepository {
         );
       }
 
-      // Server returned 201 without body: clean temporary row and pull fresh data.
       await _localSource.deleteByLocalId(localProduct.localId);
       await pullAndMerge();
       return const ProductMutationResult(syncedWithServer: true);
@@ -179,6 +230,14 @@ class ProductRepository {
     required ProductModel product,
     required String newName,
     required double newPrice,
+    double? newCostPrice,
+    int? newStockQuantity,
+    int? newMinStockAlert,
+    String? newBarcode,
+    bool updateBarcode = false,
+    int? newCategoryId,
+    String? newCategoryName,
+    bool updateCategory = false,
     required bool isOnline,
     Future<void> Function()? onLocalSaved,
   }) async {
@@ -187,9 +246,19 @@ class ProductRepository {
         ? SyncStatus.pendingCreate
         : SyncStatus.pendingUpdate;
 
+    final cleanedBarcode = newBarcode?.trim();
     final updatedLocal = product.copyWith(
       name: newName.trim(),
       price: newPrice,
+      costPrice: newCostPrice ?? product.costPrice,
+      stockQuantity: newStockQuantity ?? product.stockQuantity,
+      minStockAlert: newMinStockAlert ?? product.minStockAlert,
+      barcode: updateBarcode ? cleanedBarcode : product.barcode,
+      clearBarcode:
+          updateBarcode && (cleanedBarcode == null || cleanedBarcode.isEmpty),
+      categoryId: updateCategory ? newCategoryId : product.categoryId,
+      categoryName: updateCategory ? newCategoryName : product.categoryName,
+      clearCategory: updateCategory && newCategoryId == null,
       syncStatus: nextStatus,
       updatedAt: DateTime.now(),
     );
@@ -290,16 +359,24 @@ class ProductRepository {
     }
   }
 
-  Future<List<ProductModel>> sync() async {
-    final pushCompleted = await _pushPendingChanges();
-    if (!pushCompleted) {
-      return _localSource.getVisibleProducts();
+  Future<ProductSyncResult> sync() async {
+    final pushResult = await _pushPendingChanges();
+    if (!pushResult.completed) {
+      return ProductSyncResult(
+        products: await _localSource.getVisibleProducts(),
+        pushedCount: pushResult.pushedCount,
+      );
     }
-    return pullAndMerge();
+    final products = await pullAndMerge();
+    return ProductSyncResult(
+      products: products,
+      pushedCount: pushResult.pushedCount,
+    );
   }
 
-  Future<bool> _pushPendingChanges() async {
+  Future<({bool completed, int pushedCount})> _pushPendingChanges() async {
     final pendingItems = await _localSource.getPendingProducts();
+    var pushedCount = 0;
 
     for (final item in pendingItems) {
       switch (item.syncStatus) {
@@ -311,6 +388,7 @@ class ProductRepository {
               await _localSource.upsertProduct(
                 created.copyWith(
                   localId: ProductModel.serverLocalId(created.serverId!),
+                  categoryName: created.categoryName ?? item.categoryName,
                   syncStatus: SyncStatus.synced,
                   updatedAt: DateTime.now(),
                 ),
@@ -318,6 +396,7 @@ class ProductRepository {
             } else {
               await _localSource.deleteByLocalId(item.localId);
             }
+            pushedCount += 1;
           } on ApiFailure catch (failure) {
             if (failure.statusCode == 401) {
               rethrow;
@@ -327,7 +406,7 @@ class ProductRepository {
               continue;
             }
             if (_isConnectivityOrServerError(failure)) {
-              return false;
+              return (completed: false, pushedCount: pushedCount);
             }
           }
         case SyncStatus.pendingUpdate:
@@ -343,19 +422,19 @@ class ProductRepository {
                 updatedAt: DateTime.now(),
               ),
             );
+            pushedCount += 1;
           } on ApiFailure catch (failure) {
             if (failure.statusCode == 401) {
               rethrow;
             }
             if (_isClientRollbackError(failure)) {
-              // Mark as synced so Stage 2 Pull & Merge overwrites with the server version (or removes if 404).
               await _localSource.upsertProduct(
                 item.copyWith(syncStatus: SyncStatus.synced),
               );
               continue;
             }
             if (_isConnectivityOrServerError(failure)) {
-              return false;
+              return (completed: false, pushedCount: pushedCount);
             }
           }
         case SyncStatus.pendingDelete:
@@ -366,12 +445,14 @@ class ProductRepository {
           try {
             await _deleteRemoteProduct(item.serverId!);
             await _localSource.deleteByLocalId(item.localId);
+            pushedCount += 1;
           } on ApiFailure catch (failure) {
             if (failure.statusCode == 401) {
               rethrow;
             }
             if (failure.statusCode == 404) {
               await _localSource.deleteByLocalId(item.localId);
+              pushedCount += 1;
               continue;
             }
             if (_isClientRollbackError(failure)) {
@@ -381,7 +462,7 @@ class ProductRepository {
               continue;
             }
             if (_isConnectivityOrServerError(failure)) {
-              return false;
+              return (completed: false, pushedCount: pushedCount);
             }
           }
         case SyncStatus.synced:
@@ -389,7 +470,7 @@ class ProductRepository {
       }
     }
 
-    return true;
+    return (completed: true, pushedCount: pushedCount);
   }
 
   Future<List<ProductModel>> pullAndMerge() async {

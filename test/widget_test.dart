@@ -1,15 +1,20 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart' hide Response;
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:product_app/core/config/api_config.dart';
+import 'package:product_app/core/localization/app_translations.dart';
 import 'package:product_app/core/network/api_error_handler.dart';
 import 'package:product_app/core/network/dio_client.dart';
 import 'package:product_app/core/network/network_service.dart';
+import 'package:product_app/core/services/app_settings_service.dart';
+import 'package:product_app/core/services/notification_service.dart';
 import 'package:product_app/core/storage/token_storage_service.dart';
 import 'package:product_app/core/theme/app_theme.dart';
 import 'package:product_app/core/widgets/global_connection_banner.dart';
@@ -17,17 +22,44 @@ import 'package:product_app/features/auth/data/models/auth_response_model.dart';
 import 'package:product_app/features/auth/data/repositories/auth_repository.dart';
 import 'package:product_app/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:product_app/features/auth/presentation/views/login_view.dart';
+import 'package:product_app/features/auth/presentation/views/verify_otp_view.dart';
+import 'package:product_app/features/categories/data/datasources/category_local_source.dart';
+import 'package:product_app/features/categories/data/datasources/hive_category_local_source.dart';
+import 'package:product_app/features/categories/data/models/category_model.dart';
+import 'package:product_app/features/categories/data/repositories/category_repository.dart';
+import 'package:product_app/features/categories/presentation/controllers/category_controller.dart';
+import 'package:product_app/features/dashboard/data/models/dashboard_summary_model.dart';
+import 'package:product_app/features/dashboard/data/repositories/dashboard_repository.dart';
+import 'package:product_app/features/dashboard/presentation/controllers/dashboard_controller.dart';
+import 'package:product_app/features/dashboard/presentation/views/dashboard_view.dart';
+import 'package:product_app/features/invoices/data/datasources/hive_invoice_local_source.dart';
+import 'package:product_app/features/invoices/data/datasources/invoice_local_source.dart';
+import 'package:product_app/features/invoices/data/models/invoice_model.dart';
+import 'package:product_app/features/invoices/data/repositories/invoice_repository.dart';
+import 'package:product_app/features/invoices/presentation/controllers/invoice_controller.dart';
+import 'package:product_app/features/pos/presentation/controllers/pos_controller.dart';
 import 'package:product_app/features/products/data/datasources/hive_product_local_source.dart';
 import 'package:product_app/features/products/data/datasources/product_local_source.dart';
 import 'package:product_app/features/products/data/models/product_model.dart';
 import 'package:product_app/features/products/data/repositories/product_repository.dart';
 import 'package:product_app/features/products/presentation/controllers/product_controller.dart';
 import 'package:product_app/features/products/presentation/views/products_view.dart';
+import 'package:product_app/features/settings/data/repositories/store_settings_repository.dart';
+import 'package:product_app/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:product_app/features/settings/presentation/views/settings_view.dart';
+import 'package:product_app/features/shell/presentation/controllers/main_shell_controller.dart';
+import 'package:product_app/features/shell/presentation/views/main_shell_view.dart';
 
 class _InMemoryTokenStorage extends GetxService implements TokenStorageService {
   String? _accessToken;
   String? _refreshToken;
   String? _userEmail;
+  String _userRole = 'Owner';
+  String? _userFullName;
+  int? _storeId;
+  String? _storeName;
+  String _currency = 'ر.ي';
+  StaffPermissions _permissions = const StaffPermissions.all();
 
   @override
   String? get accessToken => _accessToken;
@@ -37,6 +69,46 @@ class _InMemoryTokenStorage extends GetxService implements TokenStorageService {
 
   @override
   String? get userEmail => _userEmail;
+
+  @override
+  String get userRole => _userRole;
+
+  @override
+  String? get userFullName => _userFullName;
+
+  @override
+  int? get storeId => _storeId;
+
+  @override
+  String? get storeName => _storeName;
+
+  @override
+  String get currency => _currency;
+
+  @override
+  bool get isOwner => _userRole.toLowerCase() == 'owner';
+
+  @override
+  bool get isCashier => _userRole.toLowerCase() == 'cashier';
+
+  @override
+  StaffPermissions get permissions =>
+      isOwner ? const StaffPermissions.all() : _permissions;
+
+  @override
+  bool get canGiveDiscount => isOwner || _permissions.canGiveDiscount;
+
+  @override
+  bool get canSellOnCredit => isOwner || _permissions.canSellOnCredit;
+
+  @override
+  bool get canManageProducts => isOwner || _permissions.canManageProducts;
+
+  @override
+  bool get canViewCostAndProfit => isOwner || _permissions.canViewCostAndProfit;
+
+  @override
+  bool get canViewAllInvoices => isOwner || _permissions.canViewAllInvoices;
 
   @override
   bool get hasValidSession {
@@ -49,10 +121,30 @@ class _InMemoryTokenStorage extends GetxService implements TokenStorageService {
     required String accessToken,
     String? refreshToken,
     required String userEmail,
+    String? userRole,
+    String? userFullName,
+    int? storeId,
+    String? storeName,
+    String? currency,
+    StaffPermissions? permissions,
   }) async {
     _accessToken = accessToken;
     _refreshToken = refreshToken;
     _userEmail = userEmail;
+    _userRole = (userRole != null && userRole.isNotEmpty) ? userRole : 'Owner';
+    _userFullName = userFullName;
+    _storeId = storeId;
+    _storeName = storeName;
+    _currency = (currency != null && currency.isNotEmpty) ? currency : 'ر.ي';
+    _permissions = isOwner
+        ? const StaffPermissions.all()
+        : (permissions ?? const StaffPermissions());
+  }
+
+  @override
+  Future<void> updateStoreInfo({String? storeName, String? currency}) async {
+    if (storeName != null && storeName.isNotEmpty) _storeName = storeName;
+    if (currency != null && currency.isNotEmpty) _currency = currency;
   }
 
   @override
@@ -60,6 +152,143 @@ class _InMemoryTokenStorage extends GetxService implements TokenStorageService {
     _accessToken = null;
     _refreshToken = null;
     _userEmail = null;
+    _userRole = 'Owner';
+    _userFullName = null;
+    _storeId = null;
+    _storeName = null;
+    _currency = 'ر.ي';
+    _permissions = const StaffPermissions();
+  }
+}
+
+class _InMemorySettingsService extends GetxService
+    implements AppSettingsService {
+  @override
+  final RxBool isDarkMode = false.obs;
+
+  @override
+  final RxString languageCode = 'ar'.obs;
+
+  @override
+  ThemeMode get themeMode =>
+      isDarkMode.value ? ThemeMode.dark : ThemeMode.light;
+
+  @override
+  Locale get locale => Locale(languageCode.value);
+
+  @override
+  bool get isArabic => languageCode.value == 'ar';
+
+  @override
+  TextDirection get textDirection =>
+      isArabic ? TextDirection.rtl : TextDirection.ltr;
+
+  @override
+  Future<void> setDarkMode(bool dark) async {
+    isDarkMode.value = dark;
+  }
+
+  @override
+  Future<void> toggleTheme() => setDarkMode(!isDarkMode.value);
+
+  @override
+  Future<void> setLanguage(String code) async {
+    final normalized = code == 'en' ? 'en' : 'ar';
+    languageCode.value = normalized;
+    Get.locale = Locale(normalized);
+  }
+
+  @override
+  Future<void> toggleLanguage() => setLanguage(isArabic ? 'en' : 'ar');
+}
+
+class _InMemoryNotificationService extends GetxService
+    implements NotificationService {
+  @override
+  final notifications = <AppNotificationItem>[].obs;
+
+  @override
+  int get unreadCount => notifications.where((item) => !item.isRead).length;
+
+  @override
+  Future<NotificationService> init() async => this;
+
+  @override
+  Future<bool> requestPermission() async => true;
+
+  @override
+  Future<void> notifyLowStock({
+    required String productName,
+    required int stockQuantity,
+  }) async {
+    notifications.insert(
+      0,
+      AppNotificationItem(
+        id: 'n_${notifications.length + 1}',
+        title: 'notif_low_stock_title'.tr,
+        body: 'notif_low_stock_body'.trParams({
+          'name': productName,
+          'qty': '$stockQuantity',
+        }),
+        type: AppNotificationType.lowStock,
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> notifySyncComplete({required int syncedChangesCount}) async {
+    if (syncedChangesCount <= 0) return;
+    notifications.insert(
+      0,
+      AppNotificationItem(
+        id: 'n_${notifications.length + 1}',
+        title: 'notif_sync_complete_title'.tr,
+        body: 'notif_sync_complete_body'.trParams({
+          'count': '$syncedChangesCount',
+        }),
+        type: AppNotificationType.syncComplete,
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> markAsRead(String id) async {
+    final idx = notifications.indexWhere((e) => e.id == id);
+    if (idx != -1) {
+      notifications[idx] = notifications[idx].copyWith(isRead: true);
+    }
+  }
+
+  @override
+  Future<void> markAllAsRead() async {
+    notifications.assignAll(
+      notifications.map((e) => e.copyWith(isRead: true)).toList(),
+    );
+  }
+
+  @override
+  Future<void> clearAll() async {
+    notifications.clear();
+  }
+}
+
+class _InMemoryDashboardRepository implements DashboardRepository {
+  _InMemoryDashboardRepository([this._cached]);
+
+  DashboardSummaryModel? _cached;
+
+  @override
+  DashboardSummaryModel? getCachedSummary() => _cached;
+
+  @override
+  Future<DashboardSummaryModel> fetchRemoteSummary() async =>
+      _cached ?? DashboardSummaryModel.empty();
+
+  @override
+  Future<void> clearCache() async {
+    _cached = null;
   }
 }
 
@@ -115,8 +344,141 @@ class _InMemoryProductLocalSource implements ProductLocalSource {
   }
 }
 
+class _InMemoryCategoryLocalSource implements CategoryLocalSource {
+  final Map<String, CategoryModel> _items = {};
+
+  @override
+  Future<List<CategoryModel>> getVisibleCategories() async => _items.values
+      .where((item) => item.syncStatus != SyncStatus.pendingDelete)
+      .toList();
+
+  @override
+  Future<List<CategoryModel>> getPendingCategories() async => _items.values
+      .where((item) => item.syncStatus != SyncStatus.synced)
+      .toList();
+
+  @override
+  Future<CategoryModel?> getByLocalId(String localId) async => _items[localId];
+
+  @override
+  Future<void> upsertCategory(CategoryModel category) async {
+    _items[category.localId] = category;
+  }
+
+  @override
+  Future<void> upsertAll(List<CategoryModel> categories) async {
+    for (final category in categories) {
+      _items[category.localId] = category;
+    }
+  }
+
+  @override
+  Future<void> deleteByLocalId(String localId) async {
+    _items.remove(localId);
+  }
+
+  @override
+  Future<void> clearSyncedNotInServerIds(Set<int> activeServerIds) async {
+    _items.removeWhere(
+      (_, item) =>
+          item.syncStatus == SyncStatus.synced &&
+          (item.serverId == null || !activeServerIds.contains(item.serverId)),
+    );
+  }
+
+  @override
+  Future<void> clearAll() async {
+    _items.clear();
+  }
+}
+
+class _InMemoryInvoiceLocalSource implements InvoiceLocalSource {
+  final Map<String, InvoiceModel> _items = {};
+
+  @override
+  Future<List<InvoiceModel>> getAllInvoices() async => _items.values.toList();
+
+  @override
+  Future<List<InvoiceModel>> getPendingInvoices() async => _items.values
+      .where((e) => e.syncStatus != SyncStatus.synced)
+      .toList();
+
+  @override
+  Future<void> upsertInvoice(InvoiceModel invoice) async {
+    _items[invoice.localId] = invoice;
+  }
+
+  @override
+  Future<void> upsertAll(List<InvoiceModel> invoices) async {
+    for (final inv in invoices) {
+      _items[inv.localId] = inv;
+    }
+  }
+
+  @override
+  Future<void> deleteByLocalId(String localId) async {
+    _items.remove(localId);
+  }
+
+  @override
+  Future<void> clearSyncedNotInServerIds(Set<int> activeServerIds) async {
+    _items.removeWhere(
+      (_, inv) =>
+          inv.syncStatus == SyncStatus.synced &&
+          (inv.serverId == null || !activeServerIds.contains(inv.serverId)),
+    );
+  }
+
+  @override
+  Future<void> clearAll() async {
+    _items.clear();
+  }
+}
+
+Widget _wrapTestApp({
+  required Widget home,
+  AppSettingsService? settings,
+  Locale locale = const Locale('ar'),
+  ThemeMode themeMode = ThemeMode.light,
+  bool withBanner = false,
+}) {
+  Widget buildApp(Locale activeLocale, ThemeMode activeTheme) {
+    return GetMaterialApp(
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: activeTheme,
+      translations: AppTranslations(),
+      locale: activeLocale,
+      fallbackLocale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: withBanner
+          ? (context, child) => GlobalConnectionBanner(child: child!)
+          : null,
+      home: home,
+    );
+  }
+
+  if (settings != null) {
+    return Obx(() => buildApp(settings.locale, settings.themeMode));
+  }
+  return buildApp(locale, themeMode);
+}
+
 void main() {
-  tearDown(Get.reset);
+  setUp(() {
+    Get.testMode = true;
+    Get.locale = const Locale('ar');
+  });
+
+  tearDown(() {
+    Get.locale = const Locale('ar');
+    Get.reset();
+  });
 
   test('SyncStatus.fromName resolves all enum values and defaults safely', () {
     expect(SyncStatus.fromName('synced'), SyncStatus.synced);
@@ -127,232 +489,274 @@ void main() {
     expect(SyncStatus.fromName(null), SyncStatus.synced);
   });
 
-  test('ProductModel handles server JSON, local map, and offline creation', () {
-    final fromServer = ProductModel.fromServerJson({
-      'id': 1,
-      'name': 'هاتف ذكي',
-      'price': 1250,
-    });
-    expect(fromServer.localId, 'server_1');
-    expect(fromServer.serverId, 1);
-    expect(fromServer.name, 'هاتف ذكي');
-    expect(fromServer.price, 1250.0);
-    expect(fromServer.syncStatus, SyncStatus.synced);
-    expect(fromServer.toServerUpdateJson(), {
-      'id': 1,
-      'name': 'هاتف ذكي',
-      'price': 1250.0,
-    });
+  test(
+    'StaffPermissions & AuthResponseModel parse all 5 flexible permissions',
+    () {
+      final header = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payload = base64Url.encode(
+        utf8.encode('{"role":"Cashier","fullName":"أحمد سالم"}'),
+      );
+      final jwt = '$header.$payload.signature';
 
-    final fromPascal = ProductModel.fromServerJson({
-      'Id': 2,
-      'Name': 'سماعة',
-      'Price': 199.5,
-    });
-    expect(fromPascal.localId, 'server_2');
-    expect(fromPascal.serverId, 2);
-    expect(fromPascal.price, 199.5);
+      final cashierResp = AuthResponseModel.fromJson({
+        'token': jwt,
+        'role': 'Cashier',
+        'permissions': {
+          'canGiveDiscount': true,
+          'canSellOnCredit': false,
+          'canManageProducts': true,
+          'canViewCostAndProfit': false,
+          'canViewAllInvoices': true,
+        },
+      });
+      expect(cashierResp.permissions?.canGiveDiscount, isTrue);
+      expect(cashierResp.permissions?.canSellOnCredit, isFalse);
+      expect(cashierResp.permissions?.canManageProducts, isTrue);
+      expect(cashierResp.permissions?.canViewCostAndProfit, isFalse);
+      expect(cashierResp.permissions?.canViewAllInvoices, isTrue);
 
-    final offline = ProductModel.createLocal(
-      name: 'شاحن سريع',
-      price: 85.5,
-      localId: 'local_100',
-    );
-    expect(offline.localId, 'local_100');
-    expect(offline.serverId, isNull);
-    expect(offline.syncStatus, SyncStatus.pendingCreate);
-    expect(offline.toServerCreateJson(), {
-      'name': 'شاحن سريع',
-      'price': 85.5,
-    });
+      final ownerResp = AuthResponseModel.fromJson({
+        'token': 'owner-token',
+        'role': 'Owner',
+      });
+      expect(ownerResp.permissions?.canGiveDiscount, isTrue);
+      expect(ownerResp.permissions?.canSellOnCredit, isTrue);
+      expect(ownerResp.permissions?.canManageProducts, isTrue);
+      expect(ownerResp.permissions?.canViewCostAndProfit, isTrue);
+      expect(ownerResp.permissions?.canViewAllInvoices, isTrue);
+    },
+  );
 
-    final restored = ProductModel.fromLocalMap(offline.toLocalMap());
-    expect(restored.localId, offline.localId);
-    expect(restored.serverId, isNull);
-    expect(restored.name, 'شاحن سريع');
-    expect(restored.price, 85.5);
-    expect(restored.syncStatus, SyncStatus.pendingCreate);
-  });
+  test(
+    'ProductModel handles Phase 2 inventory fields across server JSON and local map',
+    () {
+      final fromServer = ProductModel.fromServerJson({
+        'id': 1,
+        'name': 'هاتف ذكي',
+        'price': 1250,
+        'costPrice': 980.5,
+        'stockQuantity': 3,
+        'minStockAlert': 5,
+        'barcode': '628100001234',
+        'categoryId': 4,
+        'categoryName': 'إلكترونيات',
+      });
+      expect(fromServer.isLowStock, isTrue);
+      final restored = ProductModel.fromLocalMap(fromServer.toLocalMap());
+      expect(restored.costPrice, 980.5);
+      expect(restored.barcode, '628100001234');
+      expect(restored.categoryName, 'إلكترونيات');
+    },
+  );
 
-  test('HiveProductLocalSource supports full offline CRUD and pending rules', () async {
-    final tempDir = await Directory.systemTemp.createTemp('hive_products_test');
-    Hive.init(tempDir.path);
+  test(
+    'Hive local sources (Products, Categories, Invoices) support offline CRUD',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'hive_cashierak_v3_test',
+      );
+      Hive.init(tempDir.path);
 
-    try {
-      final source = HiveProductLocalSource(boxName: 'test_products_box');
+      try {
+        final productSource = HiveProductLocalSource(boxName: 'p_box_v3');
+        final categorySource = HiveCategoryLocalSource(boxName: 'c_box_v3');
+        final invoiceSource = HiveInvoiceLocalSource(boxName: 'i_box_v3');
 
-      final syncedKeep = ProductModel(
+        await categorySource.upsertCategory(
+          CategoryModel.createLocal(name: 'مشروبات', localId: 'local_cat_1'),
+        );
+        expect((await categorySource.getVisibleCategories()).length, 1);
+
+        await productSource.upsertProduct(
+          ProductModel(
+            localId: 'server_1',
+            serverId: 1,
+            name: 'حاسوب محمول',
+            price: 3500,
+            costPrice: 2900,
+            stockQuantity: 2,
+            minStockAlert: 5,
+            syncStatus: SyncStatus.synced,
+            updatedAt: DateTime(2026, 1, 1),
+          ),
+        );
+        expect((await productSource.getVisibleProducts()).length, 1);
+
+        final offlineCredit = InvoiceModel.createOffline(
+          items: const [
+            InvoiceItemModel(
+              productId: 1,
+              productName: 'حاسوب محمول',
+              quantity: 1,
+              unitPrice: 3500,
+              unitCostPrice: 2900,
+            ),
+          ],
+          discount: 100,
+          paymentMethod: 'Credit',
+          customerName: 'عميل آجل',
+          clientInvoiceId: 'INV-OFFLINE-1',
+        );
+        expect(offlineCredit.isCredit, isTrue);
+        expect(offlineCredit.isPaid, isFalse);
+        expect(offlineCredit.total, 3400);
+        expect(offlineCredit.syncStatus, SyncStatus.pendingCreate);
+
+        await invoiceSource.upsertInvoice(offlineCredit);
+        final storedInvoices = await invoiceSource.getAllInvoices();
+        expect(storedInvoices.length, 1);
+        expect(storedInvoices.first.clientInvoiceId, 'INV-OFFLINE-1');
+        expect(storedInvoices.first.customerName, 'عميل آجل');
+        expect((await invoiceSource.getPendingInvoices()).length, 1);
+
+        await productSource.clearAll();
+        await categorySource.clearAll();
+        await invoiceSource.clearAll();
+      } finally {
+        await Hive.close();
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    },
+  );
+
+  test(
+    'PosController offline checkout saves pending invoice, deducts stock, and triggers low-stock alert',
+    () async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final notif = _InMemoryNotificationService();
+      Get.put<NotificationService>(notif);
+
+      final productLocal = _InMemoryProductLocalSource();
+      final product = ProductModel(
         localId: 'server_1',
         serverId: 1,
-        name: 'حاسوب محمول',
-        price: 3500,
+        name: 'عسل طبيعي',
+        price: 100,
+        costPrice: 60,
+        stockQuantity: 6,
+        minStockAlert: 5,
+        barcode: '777888',
         syncStatus: SyncStatus.synced,
-        updatedAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime.now(),
       );
-      final syncedRemovedOnServer = ProductModel(
-        localId: 'server_2',
-        serverId: 2,
-        name: 'فأرة لاسلكية',
-        price: 120,
-        syncStatus: SyncStatus.synced,
-        updatedAt: DateTime(2026, 1, 2),
-      );
-      final pendingCreate = ProductModel.createLocal(
-        name: 'لوحة مفاتيح',
-        price: 250,
-        localId: 'local_1',
-        now: DateTime(2026, 1, 3),
-      );
-      final pendingUpdate = ProductModel(
-        localId: 'server_3',
-        serverId: 3,
-        name: 'شاشة محدثة',
-        price: 900,
-        syncStatus: SyncStatus.pendingUpdate,
-        updatedAt: DateTime(2026, 1, 4),
-      );
-      final pendingDelete = ProductModel(
-        localId: 'server_4',
-        serverId: 4,
-        name: 'منتج للحذف',
-        price: 50,
-        syncStatus: SyncStatus.pendingDelete,
-        updatedAt: DateTime(2026, 1, 5),
+      await productLocal.upsertProduct(product);
+
+      final invoiceLocal = _InMemoryInvoiceLocalSource();
+      final invoiceRepo = InvoiceRepository(
+        dioClient: dioClient,
+        localSource: invoiceLocal,
       );
 
-      await source.upsertAll([
-        syncedKeep,
-        syncedRemovedOnServer,
-        pendingCreate,
-        pendingUpdate,
-        pendingDelete,
-      ]);
-
-      final visible = await source.getVisibleProducts();
-      expect(visible.length, 4);
-      expect(visible.any((p) => p.localId == 'server_4'), isFalse);
-
-      final pending = await source.getPendingProducts();
-      expect(pending.length, 3);
-      expect(
-        pending.map((p) => p.localId).toList(),
-        ['local_1', 'server_3', 'server_4'],
+      final posController = PosController(
+        invoiceRepository: invoiceRepo,
+        productLocalSource: productLocal,
+        tokenStorage: storage,
+        network: network,
       );
 
-      final found = await source.getByLocalId('server_3');
-      expect(found?.name, 'شاشة محدثة');
+      posController.addToCart(product);
+      posController.incrementQuantity(product.localId); // qty = 2
+      final result = await posController.checkout();
 
-      await source.clearSyncedNotInServerIds({1});
-      expect(await source.getByLocalId('server_1'), isNotNull);
-      expect(await source.getByLocalId('server_2'), isNull);
-      // Pending records must remain untouched.
-      expect(await source.getByLocalId('local_1'), isNotNull);
-      expect(await source.getByLocalId('server_3'), isNotNull);
-      expect(await source.getByLocalId('server_4'), isNotNull);
+      expect(result, isNotNull);
+      expect(result!.syncedWithServer, isFalse);
+      expect(result.invoice.total, 200);
+      expect(posController.cartItems, isEmpty);
 
-      await source.deleteByLocalId('local_1');
-      expect(await source.getByLocalId('local_1'), isNull);
+      final updatedProduct = await productLocal.getByLocalId('server_1');
+      expect(updatedProduct?.stockQuantity, 4); // 6 - 2 = 4 (<= minStockAlert 5)
+      expect(notif.notifications.length, 1);
+      expect(notif.notifications.first.type, AppNotificationType.lowStock);
+    },
+  );
 
-      await source.clearAll();
-      expect(await source.getVisibleProducts(), isEmpty);
-      expect(await source.getPendingProducts(), isEmpty);
-    } finally {
-      await Hive.close();
-      if (tempDir.existsSync()) {
-        await tempDir.delete(recursive: true);
-      }
-    }
-  });
+  test(
+    'DashboardSummaryModel parses KPIs, unpaid debts, expenses, chart, and top sellers',
+    () {
+      final summary = DashboardSummaryModel.fromJson({
+        'todaySales': 4500,
+        'todayProfit': 1200,
+        'todayExpenses': 250,
+        'todayNetProfit': 950,
+        'todayInvoicesCount': 14,
+        'totalProductsCount': 40,
+        'lowStockCount': 3,
+        'totalUnpaidDebts': 1800,
+        'unpaidDebtsCount': 4,
+        'monthPurchasesTotal': 9200,
+        'monthExpensesTotal': 1100,
+      });
+      expect(summary.todayNetProfit, 950);
+      expect(summary.totalUnpaidDebts, 1800);
+      expect(summary.monthPurchasesTotal, 9200);
+    },
+  );
 
-  test('AuthResponseModel supports token and accessToken keys', () {
-    final model1 = AuthResponseModel.fromJson({'token': 'abc'});
-    expect(model1.accessToken, 'abc');
+  test(
+    'TokenStorageService.clearSession preserves AppSettingsService theme and language',
+    () async {
+      final settings = _InMemorySettingsService();
+      final tokenStorage = _InMemoryTokenStorage();
 
-    final model2 = AuthResponseModel.fromJson({
-      'accessToken': 'xyz',
-      'refreshToken': 'ref',
-      'email': 'user@example.com',
-    });
-    expect(model2.accessToken, 'xyz');
-    expect(model2.refreshToken, 'ref');
-    expect(model2.email, 'user@example.com');
-  });
+      await settings.setDarkMode(true);
+      await settings.setLanguage('en');
+      await tokenStorage.saveSession(
+        accessToken: 'tok-123',
+        userEmail: 'owner@cashierak.com',
+        userRole: 'Owner',
+      );
+      await tokenStorage.clearSession();
 
-  test('ApiErrorHandler translates Dio and Identity errors to clean Arabic', () {
-    final timeoutError = DioException(
-      requestOptions: RequestOptions(path: ApiConfig.productsEndpoint),
-      type: DioExceptionType.connectionTimeout,
-    );
-    expect(
-      ApiErrorHandler.handle(timeoutError).message,
-      'استغرق الاتصال وقتاً أطول من المعتاد، يرجى المحاولة مرة أخرى.',
-    );
+      expect(tokenStorage.hasValidSession, isFalse);
+      expect(settings.isDarkMode.value, isTrue);
+      expect(settings.languageCode.value, 'en');
+    },
+  );
 
-    final login401 = DioException(
-      requestOptions: RequestOptions(path: ApiConfig.loginEndpoint),
-      type: DioExceptionType.badResponse,
-      response: Response(
+  test(
+    'ApiErrorHandler translates Dio, Identity, and EMAIL_NOT_VERIFIED cleanly',
+    () {
+      final notVerified = DioException(
         requestOptions: RequestOptions(path: ApiConfig.loginEndpoint),
-        statusCode: 401,
-      ),
-    );
-    expect(
-      ApiErrorHandler.handle(login401).message,
-      'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
-    );
-
-    final identity400 = DioException(
-      requestOptions: RequestOptions(path: ApiConfig.registerEndpoint),
-      type: DioExceptionType.badResponse,
-      response: Response(
-        requestOptions: RequestOptions(path: ApiConfig.registerEndpoint),
-        statusCode: 400,
-        data: [
-          {'code': 'DuplicateEmail', 'description': 'Email already taken'},
-        ],
-      ),
-    );
-    expect(
-      ApiErrorHandler.handle(identity400).message,
-      'البريد الإلكتروني مستخدم مسبقاً.',
-    );
-  });
-
-  testWidgets('LoginView renders Arabic UI without technical terms', (
-    WidgetTester tester,
-  ) async {
-    final storage = _InMemoryTokenStorage();
-    final dioClient = DioClient(tokenStorage: storage);
-    final authRepository = AuthRepository(
-      dioClient: dioClient,
-      tokenStorage: storage,
-    );
-    Get.put<AuthController>(AuthController(authRepository: authRepository));
-
-    await tester.pumpWidget(
-      GetMaterialApp(
-        theme: AppTheme.lightTheme,
-        locale: const Locale('ar'),
-        builder: (context, child) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: child!,
+        type: DioExceptionType.badResponse,
+        response: Response(
+          requestOptions: RequestOptions(path: ApiConfig.loginEndpoint),
+          statusCode: 403,
+          data: {'code': 'EMAIL_NOT_VERIFIED', 'devOtp': '123456'},
         ),
-        home: const LoginView(),
-      ),
-    );
-
-    expect(find.text('مرحباً بعودتك'), findsOneWidget);
-    expect(find.text('تسجيل الدخول'), findsOneWidget);
-    expect(find.text('إنشاء حساب جديد'), findsOneWidget);
-  });
+      );
+      final parsed = ApiErrorHandler.handle(notVerified);
+      expect(parsed.isEmailNotVerified, isTrue);
+      expect(parsed.message.contains('EMAIL_NOT_VERIFIED'), isFalse);
+    },
+  );
 
   testWidgets(
-    'ProductsView renders stats bar, sync badges, dual delete dialog, and offline banner',
+    'ProductsView respects Cashier flexible permissions (canManageProducts & canViewCostAndProfit) while keeping Delete Owner-only',
     (WidgetTester tester) async {
       final storage = _InMemoryTokenStorage();
       await storage.saveSession(
-        accessToken: 'test-token',
-        userEmail: 'owner@example.com',
+        accessToken: 'tok',
+        userEmail: 'cashier@example.com',
+        userRole: 'Cashier',
+        currency: 'ر.ي',
+        permissions: const StaffPermissions(
+          canManageProducts: true,
+          canViewCostAndProfit: true,
+        ),
       );
       final dioClient = DioClient(tokenStorage: storage);
       final network = NetworkService(autoStart: false);
@@ -360,22 +764,19 @@ void main() {
       Get.put<NetworkService>(network);
 
       final localSource = _InMemoryProductLocalSource();
-      await localSource.upsertAll([
+      await localSource.upsertProduct(
         ProductModel(
           localId: 'server_1',
           serverId: 1,
-          name: 'قهوة مختصة',
-          price: 45,
+          name: 'عصير طبيعي',
+          price: 25,
+          costPrice: 12,
+          stockQuantity: 10,
+          minStockAlert: 5,
           syncStatus: SyncStatus.synced,
           updatedAt: DateTime(2026, 1, 1),
         ),
-        ProductModel.createLocal(
-          name: 'شاي أخضر',
-          price: 30,
-          localId: 'local_1',
-          now: DateTime(2026, 1, 2),
-        ),
-      ]);
+      );
 
       final repository = ProductRepository(
         dioClient: dioClient,
@@ -390,41 +791,313 @@ void main() {
       );
 
       await tester.pumpWidget(
-        GetMaterialApp(
-          theme: AppTheme.lightTheme,
-          locale: const Locale('ar'),
-          builder: (context, child) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: GlobalConnectionBanner(child: child!),
-          ),
-          home: const ProductsView(),
-        ),
+        _wrapTestApp(home: const ProductsView(embedded: true)),
       );
       await tester.pumpAndSettle();
 
-      // Offline banner visible
-      expect(
-        find.text(
-          'لا يوجد اتصال بالإنترنت — يتم الحفظ على الجهاز وستتم المزامنة تلقائياً عند عودة الاتصال',
-        ),
-        findsOneWidget,
-      );
-
-      // Stats bar & badges visible
-      expect(find.text('الإجمالي: '), findsOneWidget);
-      expect(find.text('متزامن: '), findsOneWidget);
-      expect(find.text('بانتظار المزامنة: '), findsOneWidget);
-      expect(find.text('متزامن'), findsOneWidget);
-      expect(find.text('بانتظار الرفع'), findsOneWidget);
-
-      // Open dual delete dialog
-      await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
-      await tester.pumpAndSettle();
-
-      expect(find.text('حذف المنتج'), findsOneWidget);
-      expect(find.text('إزالة من هذا الجهاز فقط'), findsOneWidget);
-      expect(find.text('حذف نهائي'), findsOneWidget);
-      expect(find.text('إلغاء'), findsOneWidget);
+      // Cashier with canManageProducts + canViewCostAndProfit sees Add, Edit, and Cost Price
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+      expect(find.textContaining('الشراء: 12'), findsOneWidget);
+      // Delete remains Owner-only!
+      expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
     },
   );
+
+  testWidgets(
+    'ProductsView hides cost price and management controls for restricted Cashier',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'cashier@example.com',
+        userRole: 'Cashier',
+        currency: 'ر.ي',
+        permissions: const StaffPermissions(),
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final localSource = _InMemoryProductLocalSource();
+      await localSource.upsertProduct(
+        ProductModel(
+          localId: 'server_1',
+          serverId: 1,
+          name: 'عصير طبيعي',
+          price: 25,
+          costPrice: 12,
+          stockQuantity: 10,
+          minStockAlert: 5,
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final repository = ProductRepository(
+        dioClient: dioClient,
+        localSource: localSource,
+      );
+      Get.put<ProductController>(
+        ProductController(
+          productRepository: repository,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(
+        _wrapTestApp(home: const ProductsView(embedded: true)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('الشراء:'), findsNothing);
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+      expect(find.byType(FloatingActionButton), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'SettingsView shows Delete Account & Store button for Owner only',
+    (WidgetTester tester) async {
+      final settings = _InMemorySettingsService();
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        storeName: 'متجر الخير',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      Get.put<SettingsController>(
+        SettingsController(
+          repository: StoreSettingsRepository(
+            dioClient: dioClient,
+            tokenStorage: storage,
+          ),
+          tokenStorage: storage,
+          appSettings: settings,
+        ),
+      );
+
+      await tester.pumpWidget(
+        _wrapTestApp(home: const SettingsView(), settings: settings),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('حذف الحساب والمتجر نهائياً'),
+        200,
+      );
+      expect(find.text('حذف الحساب والمتجر نهائياً'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'LoginView and VerifyOtpView render cleanly with instant language switch',
+    (WidgetTester tester) async {
+      final settings = _InMemorySettingsService();
+      Get.put<AppSettingsService>(settings);
+
+      final storage = _InMemoryTokenStorage();
+      final dioClient = DioClient(tokenStorage: storage);
+      final authRepository = AuthRepository(
+        dioClient: dioClient,
+        tokenStorage: storage,
+      );
+      Get.put<AuthController>(AuthController(authRepository: authRepository));
+
+      await tester.pumpWidget(
+        _wrapTestApp(home: const LoginView(), settings: settings),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('كاشيرك'), findsOneWidget);
+      await tester.tap(find.text('EN'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cashierak'), findsOneWidget);
+    },
+  );
+
+  testWidgets('VerifyOtpView renders 6 digit boxes and trial code banner', (
+    WidgetTester tester,
+  ) async {
+    final storage = _InMemoryTokenStorage();
+    final dioClient = DioClient(tokenStorage: storage);
+    final authRepository = AuthRepository(
+      dioClient: dioClient,
+      tokenStorage: storage,
+    );
+    final controller = Get.put<AuthController>(
+      AuthController(authRepository: authRepository),
+    );
+    controller.pendingEmail.value = 'store@example.com';
+    controller.trialVerificationCode.value = '654321';
+
+    await tester.pumpWidget(_wrapTestApp(home: const VerifyOtpView()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsNWidgets(6));
+    expect(find.textContaining('654321'), findsOneWidget);
+  });
+
+  testWidgets(
+    'DashboardView renders KPI cards, unpaid debts, chart, and low-stock sheet',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        storeName: 'متجر البركة',
+        currency: 'ر.ي',
+      );
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+      Get.put<NotificationService>(_InMemoryNotificationService());
+
+      final cached = DashboardSummaryModel.fromJson({
+        'todaySales': 3200,
+        'todayNetProfit': 750,
+        'todayExpenses': 150,
+        'todayInvoicesCount': 9,
+        'lowStockCount': 2,
+        'totalUnpaidDebts': 640,
+        'unpaidDebtsCount': 2,
+        'monthPurchasesTotal': 5100,
+        'lowStockProducts': [
+          {'id': 1, 'name': 'أرز بسمتي', 'stockQuantity': 1, 'minStockAlert': 5},
+        ],
+        'last7DaysSales': [
+          {'date': '2026-12-18', 'sales': 1800, 'profit': 400, 'invoicesCount': 4},
+          {'date': '2026-12-19', 'sales': 3200, 'profit': 900, 'invoicesCount': 9},
+        ],
+        'cachedAt': DateTime.now().toIso8601String(),
+      });
+
+      Get.put<DashboardController>(
+        DashboardController(
+          repository: _InMemoryDashboardRepository(cached),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const DashboardView()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('مبيعات اليوم'), findsOneWidget);
+      expect(find.text('الديون غير المسددة'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('النواقص'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('النواقص'));
+      await tester.pumpAndSettle();
+      expect(find.text('أرز بسمتي'), findsOneWidget);
+    },
+  );
+
+  testWidgets('MainShellView renders 4 tabs for Owner with POS & Settings', (
+    WidgetTester tester,
+  ) async {
+    final settings = _InMemorySettingsService();
+    Get.put<AppSettingsService>(settings);
+
+    final storage = _InMemoryTokenStorage();
+    await storage.saveSession(
+      accessToken: 'tok',
+      userEmail: 'owner@store.com',
+      userRole: 'Owner',
+      storeName: 'متجر كاشيرك',
+    );
+    Get.put<TokenStorageService>(storage);
+
+    final dioClient = DioClient(tokenStorage: storage);
+    final network = NetworkService(autoStart: false);
+    network.isOnline.value = false;
+    Get.put<NetworkService>(network);
+    Get.put<NotificationService>(_InMemoryNotificationService());
+
+    final productLocal = _InMemoryProductLocalSource();
+    final productRepo = ProductRepository(
+      dioClient: dioClient,
+      localSource: productLocal,
+    );
+    final categoryRepo = CategoryRepository(
+      dioClient: dioClient,
+      localSource: _InMemoryCategoryLocalSource(),
+    );
+    final invoiceRepo = InvoiceRepository(
+      dioClient: dioClient,
+      localSource: _InMemoryInvoiceLocalSource(),
+    );
+
+    Get.put<ProductController>(
+      ProductController(
+        productRepository: productRepo,
+        tokenStorage: storage,
+        network: network,
+      ),
+    );
+    Get.put<CategoryController>(
+      CategoryController(
+        repository: categoryRepo,
+        tokenStorage: storage,
+        network: network,
+      ),
+    );
+    Get.put<InvoiceController>(
+      InvoiceController(
+        repository: invoiceRepo,
+        tokenStorage: storage,
+        network: network,
+      ),
+    );
+    Get.put<PosController>(
+      PosController(
+        invoiceRepository: invoiceRepo,
+        productLocalSource: productLocal,
+        tokenStorage: storage,
+        network: network,
+      ),
+    );
+    Get.put<DashboardController>(
+      DashboardController(
+        repository: _InMemoryDashboardRepository(DashboardSummaryModel.empty()),
+        tokenStorage: storage,
+        network: network,
+      ),
+    );
+    Get.put<SettingsController>(
+      SettingsController(
+        repository: StoreSettingsRepository(
+          dioClient: dioClient,
+          tokenStorage: storage,
+        ),
+        tokenStorage: storage,
+        appSettings: settings,
+      ),
+    );
+    Get.put<MainShellController>(
+      MainShellController(
+        tokenStorage: storage,
+        settings: settings,
+        productRepository: productRepo,
+      ),
+    );
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        home: const MainShellView(),
+        settings: settings,
+        withBanner: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+  });
 }

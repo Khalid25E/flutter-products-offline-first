@@ -1,15 +1,28 @@
 import 'package:dio/dio.dart';
+import 'package:get/get.dart';
 
 import '../config/api_config.dart';
+import '../localization/app_translations.dart';
 
 class ApiFailure implements Exception {
   const ApiFailure({
     required this.message,
     this.statusCode,
+    this.errorCode,
+    this.devOtp,
   });
 
   final String message;
   final int? statusCode;
+
+  /// Internal machine-readable code (e.g. EMAIL_NOT_VERIFIED). Never displayed in UI.
+  final String? errorCode;
+
+  /// Optional trial verification code returned by server in test environments.
+  final String? devOtp;
+
+  bool get isEmailNotVerified =>
+      errorCode?.toUpperCase() == 'EMAIL_NOT_VERIFIED';
 
   @override
   String toString() => message;
@@ -18,20 +31,17 @@ class ApiFailure implements Exception {
 class ApiErrorHandler {
   ApiErrorHandler._();
 
-  static const String _networkErrorMessage =
-      'تعذّر الاتصال بالخادم، يرجى التحقق من اتصال الإنترنت ثم المحاولة مجدداً.';
-  static const String _timeoutMessage =
-      'استغرق الاتصال وقتاً أطول من المعتاد، يرجى المحاولة مرة أخرى.';
-  static const String _serverErrorMessage =
-      'حدث خلل مؤقت في الخدمة، يرجى المحاولة لاحقاً.';
-  static const String _invalidCredentialsMessage =
-      'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
-  static const String _sessionExpiredMessage =
-      'انتهت جلستك، يرجى تسجيل الدخول مجدداً.';
-  static const String _invalidInputMessage =
-      'البيانات المدخلة غير صالحة، يرجى مراجعتها والمحاولة مجدداً.';
-  static const String _unexpectedErrorMessage =
-      'حدث خطأ غير متوقع، يرجى المحاولة مرة أخرى.';
+  static final Map<String, Map<String, String>> _fallbackTranslations =
+      AppTranslations().keys;
+
+  static String _msg(String key) {
+    final translated = key.tr;
+    if (translated != key) return translated;
+    final lang = Get.locale?.languageCode == 'en' ? 'en' : 'ar';
+    return _fallbackTranslations[lang]?[key] ??
+        _fallbackTranslations['ar']?[key] ??
+        key;
+  }
 
   static ApiFailure handle(Object error) {
     if (error is ApiFailure) {
@@ -42,7 +52,7 @@ class ApiErrorHandler {
       return _handleDioException(error);
     }
 
-    return const ApiFailure(message: _unexpectedErrorMessage);
+    return ApiFailure(message: _msg('err_unexpected'));
   }
 
   static ApiFailure _handleDioException(DioException error) {
@@ -52,22 +62,20 @@ class ApiErrorHandler {
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.transformTimeout:
         return ApiFailure(
-          message: _timeoutMessage,
+          message: _msg('err_timeout'),
           statusCode: error.response?.statusCode,
         );
       case DioExceptionType.connectionError:
         return ApiFailure(
-          message: _networkErrorMessage,
+          message: _msg('err_network'),
           statusCode: error.response?.statusCode,
         );
       case DioExceptionType.cancel:
-        return const ApiFailure(message: 'تم إلغاء الطلب.');
+        return ApiFailure(message: _msg('err_cancelled'));
       case DioExceptionType.badCertificate:
-        return const ApiFailure(
-          message: 'تعذّر التحقق من أمان الاتصال، يرجى المحاولة لاحقاً.',
-        );
+        return ApiFailure(message: _msg('err_certificate'));
       case DioExceptionType.unknown:
-        return const ApiFailure(message: _networkErrorMessage);
+        return ApiFailure(message: _msg('err_network'));
       case DioExceptionType.badResponse:
         return _handleBadResponse(error);
     }
@@ -78,51 +86,102 @@ class ApiErrorHandler {
     final data = error.response?.data;
     final path = error.requestOptions.path.toLowerCase();
 
+    final detectedCode = _extractMachineCode(data);
+    final devOtp = _extractDevOtp(data);
+
+    if (detectedCode == 'EMAIL_NOT_VERIFIED') {
+      return ApiFailure(
+        message: _msg('verify_email_required'),
+        statusCode: statusCode,
+        errorCode: 'EMAIL_NOT_VERIFIED',
+        devOtp: devOtp,
+      );
+    }
+
     if (statusCode == 401) {
       if (path.contains(ApiConfig.loginEndpoint.toLowerCase())) {
         return ApiFailure(
-          message: _invalidCredentialsMessage,
+          message: _msg('err_invalid_credentials'),
           statusCode: statusCode,
         );
       }
       return ApiFailure(
-        message: _sessionExpiredMessage,
+        message: _msg('err_session_expired'),
         statusCode: statusCode,
       );
     }
 
     if (statusCode == 403) {
       return ApiFailure(
-        message: 'ليس لديك صلاحية لتنفيذ هذه العملية.',
+        message: _msg('err_forbidden'),
         statusCode: statusCode,
       );
     }
 
     if (statusCode == 404) {
       return ApiFailure(
-        message: 'العنصر المطلوب غير موجود أو تم حذفه مسبقاً.',
+        message: _msg('err_not_found'),
         statusCode: statusCode,
       );
     }
 
     if (statusCode != null && statusCode >= 500) {
       return ApiFailure(
-        message: _serverErrorMessage,
+        message: _msg('err_server'),
         statusCode: statusCode,
       );
     }
 
     final parsedMessage = _extractErrorMessage(data);
     return ApiFailure(
-      message: parsedMessage ?? _invalidInputMessage,
+      message: parsedMessage ?? _msg('err_invalid_input'),
       statusCode: statusCode,
+      errorCode: detectedCode,
+      devOtp: devOtp,
     );
+  }
+
+  static String? _extractMachineCode(dynamic data) {
+    if (data is Map) {
+      for (final key in ['code', 'errorCode', 'error', 'Code', 'ErrorCode']) {
+        final raw = data[key]?.toString().trim();
+        if (raw != null && raw.isNotEmpty) {
+          if (raw.toUpperCase().contains('EMAIL_NOT_VERIFIED')) {
+            return 'EMAIL_NOT_VERIFIED';
+          }
+          return raw;
+        }
+      }
+      final msg =
+          (data['message'] ?? data['detail'] ?? data['title'])?.toString() ??
+          '';
+      if (msg.toUpperCase().contains('EMAIL_NOT_VERIFIED') ||
+          msg.toLowerCase().contains('email not verified') ||
+          msg.toLowerCase().contains('not confirmed')) {
+        return 'EMAIL_NOT_VERIFIED';
+      }
+    } else if (data is String) {
+      if (data.toUpperCase().contains('EMAIL_NOT_VERIFIED') ||
+          data.toLowerCase().contains('email not verified')) {
+        return 'EMAIL_NOT_VERIFIED';
+      }
+    }
+    return null;
+  }
+
+  static String? _extractDevOtp(dynamic data) {
+    if (data is Map) {
+      final raw = data['devOtp'] ?? data['DevOtp'] ?? data['otp'];
+      if (raw != null && raw.toString().trim().isNotEmpty) {
+        return raw.toString().trim();
+      }
+    }
+    return null;
   }
 
   static String? _extractErrorMessage(dynamic data) {
     if (data == null) return null;
 
-    // ASP.NET Core Identity errors list: [{"code": "...", "description": "..."}]
     if (data is List) {
       final messages = <String>[];
       for (final item in data) {
@@ -150,14 +209,12 @@ class ApiErrorHandler {
     }
 
     if (data is Map) {
-      // Check Identity array nested under "errors" if it's a List
       final errorsField = data['errors'];
       if (errorsField is List) {
         final listMessage = _extractErrorMessage(errorsField);
         if (listMessage != null) return listMessage;
       }
 
-      // ASP.NET Core ProblemDetails validation errors map: {"errors": {"Field": ["..."]}}
       if (errorsField is Map) {
         final messages = <String>[];
         errorsField.forEach((key, value) {
@@ -208,26 +265,26 @@ class ApiErrorHandler {
       switch (code) {
         case 'DuplicateUserName':
         case 'DuplicateEmail':
-          return 'البريد الإلكتروني مستخدم مسبقاً.';
+          return _msg('err_duplicate_email');
         case 'InvalidEmail':
         case 'InvalidUserName':
-          return 'صيغة البريد الإلكتروني غير صحيحة.';
+          return _msg('err_invalid_email');
         case 'PasswordTooShort':
-          return 'كلمة المرور قصيرة جداً، يرجى اختيار كلمة مرور أطول.';
+          return _msg('err_password_short');
         case 'PasswordRequiresNonAlphanumeric':
-          return 'كلمة المرور يجب أن تحتوي على رمز خاص واحد على الأقل.';
+          return _msg('err_password_special');
         case 'PasswordRequiresDigit':
-          return 'كلمة المرور يجب أن تحتوي على رقم واحد على الأقل.';
+          return _msg('err_password_digit');
         case 'PasswordRequiresLower':
-          return 'كلمة المرور يجب أن تحتوي على حرف صغير واحد على الأقل.';
+          return _msg('err_password_lower');
         case 'PasswordRequiresUpper':
-          return 'كلمة المرور يجب أن تحتوي على حرف كبير واحد على الأقل.';
+          return _msg('err_password_upper');
         case 'PasswordRequiresUniqueChars':
-          return 'كلمة المرور يجب أن تحتوي على أحرف متنوعة أكثر.';
+          return _msg('err_password_unique');
         case 'InvalidToken':
-          return 'انتهت صلاحية الجلسة، يرجى إعادة المحاولة.';
+          return _msg('err_invalid_code');
         case 'UserLockedOut':
-          return 'تم قفل الحساب مؤقتاً لكثرة المحاولات، يرجى المحاولة لاحقاً.';
+          return _msg('err_locked_out');
       }
     }
 
@@ -247,76 +304,89 @@ class ApiErrorHandler {
 
     final lowerField = field.toLowerCase();
     if (lowerField.contains('email')) {
-      return 'يرجى إدخال بريد إلكتروني صحيح.';
+      return _msg('val_email_invalid');
     }
     if (lowerField.contains('password')) {
-      return 'يرجى إدخال كلمة مرور صالحة.';
+      return _msg('val_password_required');
+    }
+    if (lowerField.contains('code') || lowerField.contains('otp')) {
+      return _msg('err_invalid_code');
     }
     if (lowerField.contains('name')) {
-      return 'يرجى إدخال اسم منتج صحيح.';
+      return _msg('val_product_name_required');
     }
     if (lowerField.contains('price')) {
-      return 'يرجى إدخال سعر صحيح أكبر من صفر.';
+      return _msg('val_price_invalid');
     }
-    return _invalidInputMessage;
+    return _msg('err_invalid_input');
   }
 
   static String? _translateText(String raw) {
     final lower = raw.toLowerCase().trim();
     if (lower.isEmpty) return null;
 
+    if (lower.contains('email_not_verified') ||
+        lower.contains('email not verified') ||
+        lower.contains('not confirmed')) {
+      return _msg('verify_email_required');
+    }
+    if (lower.contains('otp') ||
+        (lower.contains('code') &&
+            (lower.contains('invalid') ||
+                lower.contains('expired') ||
+                lower.contains('wrong')))) {
+      return _msg('err_invalid_code');
+    }
     if (lower.contains('already taken') ||
         lower.contains('already exists') ||
         lower.contains('duplicate')) {
-      return 'البريد الإلكتروني مستخدم مسبقاً.';
+      return _msg('err_duplicate_email');
     }
     if (lower.contains('invalid email') ||
         (lower.contains('email') && lower.contains('not a valid'))) {
-      return 'صيغة البريد الإلكتروني غير صحيحة.';
+      return _msg('err_invalid_email');
     }
     if (lower.contains('invalid credentials') ||
         lower.contains('incorrect') ||
         lower.contains('unauthorized') ||
         lower.contains('invalid login')) {
-      return _invalidCredentialsMessage;
+      return _msg('err_invalid_credentials');
     }
     if (lower.contains('non alphanumeric') ||
         lower.contains('special character')) {
-      return 'كلمة المرور يجب أن تحتوي على رمز خاص واحد على الأقل.';
+      return _msg('err_password_special');
     }
     if (lower.contains('digit')) {
-      return 'كلمة المرور يجب أن تحتوي على رقم واحد على الأقل.';
+      return _msg('err_password_digit');
     }
     if (lower.contains('uppercase')) {
-      return 'كلمة المرور يجب أن تحتوي على حرف كبير واحد على الأقل.';
+      return _msg('err_password_upper');
     }
     if (lower.contains('lowercase')) {
-      return 'كلمة المرور يجب أن تحتوي على حرف صغير واحد على الأقل.';
+      return _msg('err_password_lower');
     }
     if (lower.contains('at least') && lower.contains('characters')) {
-      return 'كلمة المرور قصيرة جداً، يرجى اختيار كلمة مرور أطول.';
+      return _msg('err_password_short');
     }
     if (lower.contains('required')) {
-      return 'يرجى تعبئة جميع الحقول المطلوبة.';
+      return _msg('err_required_fields');
     }
     if (lower.contains('price')) {
-      return 'يرجى إدخال سعر صحيح أكبر من صفر.';
+      return _msg('val_price_invalid');
     }
     if (lower.contains('name')) {
-      return 'يرجى إدخال اسم منتج صحيح.';
+      return _msg('val_product_name_required');
     }
     if (lower.contains('one or more validation errors')) {
-      return _invalidInputMessage;
+      return _msg('err_invalid_input');
     }
 
-    // If the text is already clean Arabic (contains Arabic characters and no banned technical words), keep it.
     final hasArabic = RegExp(r'[\u0600-\u06FF]').hasMatch(raw);
     final hasLatin = RegExp(r'[A-Za-z]').hasMatch(raw);
     if (hasArabic && !hasLatin) {
       return raw.trim();
     }
 
-    // Never expose raw English or technical error text to the end user.
-    return _invalidInputMessage;
+    return _msg('err_invalid_input');
   }
 }

@@ -3,5 +3,15 @@ class AppRoutes {
 
   static const String login = '/login';
   static const String register = '/register';
+  static const String verifyOtp = '/verify-otp';
+  static const String forgotPassword = '/forgot-password';
+  static const String resetPassword = '/reset-password';
+  static const String main = '/main';
   static const String products = '/products';
+  static const String categories = '/categories';
+  static const String notifications = '/notifications';
+  static const String invoices = '/invoices';
+  static const String purchases = '/purchases';
+  static const String expenses = '/expenses';
+  static const String staff = '/staff';
 }

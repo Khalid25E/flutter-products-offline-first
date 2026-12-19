@@ -1,0 +1,285 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+
+import '../../../../core/network/api_error_handler.dart';
+import '../../../../core/network/network_service.dart';
+import '../../../../core/services/notification_service.dart';
+import '../../../../core/storage/token_storage_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
+import '../../../invoices/data/models/invoice_model.dart';
+import '../../../invoices/data/repositories/invoice_repository.dart';
+import '../../../invoices/presentation/controllers/invoice_controller.dart';
+import '../../../products/data/datasources/product_local_source.dart';
+import '../../../products/data/models/product_model.dart';
+import '../../../products/presentation/controllers/product_controller.dart';
+
+class PosCartItem {
+  const PosCartItem({
+    required this.product,
+    required this.quantity,
+  });
+
+  final ProductModel product;
+  final int quantity;
+
+  double get lineTotal => product.price * quantity;
+
+  PosCartItem copyWith({int? quantity}) => PosCartItem(
+    product: product,
+    quantity: quantity ?? this.quantity,
+  );
+}
+
+class PosController extends GetxController {
+  PosController({
+    required this._invoiceRepository,
+    required this._productLocalSource,
+    required this._tokenStorage,
+    required this._network,
+  });
+
+  final InvoiceRepository _invoiceRepository;
+  final ProductLocalSource _productLocalSource;
+  final TokenStorageService _tokenStorage;
+  final NetworkService _network;
+
+  final cartItems = <PosCartItem>[].obs;
+  final searchQuery = ''.obs;
+  final paymentMethod = 'Cash'.obs;
+  final discountAmount = 0.0.obs;
+  final isCheckingOut = false.obs;
+
+  final searchController = TextEditingController();
+  final discountController = TextEditingController();
+  final customerNameController = TextEditingController();
+
+  bool get canGiveDiscount => _tokenStorage.canGiveDiscount;
+
+  bool get canSellOnCredit => _tokenStorage.canSellOnCredit;
+
+  String get currency => _tokenStorage.currency;
+
+  String get storeName => _tokenStorage.storeName ?? 'app_name'.tr;
+
+  String get cashierName =>
+      _tokenStorage.userFullName ?? _tokenStorage.userEmail ?? '';
+
+  double get subtotal =>
+      cartItems.fold<double>(0.0, (sum, item) => sum + item.lineTotal);
+
+  double get effectiveDiscount {
+    if (!canGiveDiscount) return 0.0;
+    return discountAmount.value.clamp(0.0, subtotal);
+  }
+
+  double get finalTotal =>
+      (subtotal - effectiveDiscount).clamp(0.0, double.infinity);
+
+  int get totalItemsCount =>
+      cartItems.fold<int>(0, (sum, item) => sum + item.quantity);
+
+  List<ProductModel> get availableProducts {
+    if (!Get.isRegistered<ProductController>()) return const [];
+    final all = Get.find<ProductController>().products;
+    final query = searchQuery.value.trim().toLowerCase();
+    if (query.isEmpty) return all.toList();
+    return all.where((p) {
+      final nameMatch = p.name.toLowerCase().contains(query);
+      final barcodeMatch = p.barcode?.toLowerCase().contains(query) ?? false;
+      return nameMatch || barcodeMatch;
+    }).toList();
+  }
+
+  @override
+  void onClose() {
+    searchController.dispose();
+    discountController.dispose();
+    customerNameController.dispose();
+    super.onClose();
+  }
+
+  void updateSearch(String value) {
+    searchQuery.value = value;
+  }
+
+  void clearSearch() {
+    searchController.clear();
+    searchQuery.value = '';
+  }
+
+  void updateDiscount(String raw) {
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    var normalized = raw.trim().replaceAll(',', '.').replaceAll('٫', '.');
+    for (var i = 0; i < arabicDigits.length; i++) {
+      normalized = normalized.replaceAll(arabicDigits[i], i.toString());
+    }
+    discountAmount.value = double.tryParse(normalized) ?? 0.0;
+  }
+
+  void setPaymentMethod(String method) {
+    if (method == 'Credit' && !canSellOnCredit) return;
+    paymentMethod.value = method;
+  }
+
+  void addToCart(ProductModel product) {
+    final index = cartItems.indexWhere(
+      (item) => item.product.localId == product.localId,
+    );
+    if (index != -1) {
+      cartItems[index] = cartItems[index].copyWith(
+        quantity: cartItems[index].quantity + 1,
+      );
+    } else {
+      cartItems.add(PosCartItem(product: product, quantity: 1));
+    }
+    HapticFeedback.lightImpact();
+  }
+
+  void incrementQuantity(String localId) {
+    final index = cartItems.indexWhere((e) => e.product.localId == localId);
+    if (index == -1) return;
+    cartItems[index] = cartItems[index].copyWith(
+      quantity: cartItems[index].quantity + 1,
+    );
+  }
+
+  void decrementQuantity(String localId) {
+    final index = cartItems.indexWhere((e) => e.product.localId == localId);
+    if (index == -1) return;
+    final current = cartItems[index];
+    if (current.quantity <= 1) {
+      cartItems.removeAt(index);
+    } else {
+      cartItems[index] = current.copyWith(quantity: current.quantity - 1);
+    }
+  }
+
+  void removeFromCart(String localId) {
+    cartItems.removeWhere((e) => e.product.localId == localId);
+  }
+
+  void clearCart() {
+    cartItems.clear();
+    discountAmount.value = 0.0;
+    discountController.clear();
+    customerNameController.clear();
+    paymentMethod.value = 'Cash';
+  }
+
+  bool addByBarcode(String barcode) {
+    final cleaned = barcode.trim().toLowerCase();
+    if (cleaned.isEmpty || !Get.isRegistered<ProductController>()) {
+      return false;
+    }
+    final products = Get.find<ProductController>().products;
+    for (final product in products) {
+      if (product.barcode?.trim().toLowerCase() == cleaned) {
+        addToCart(product);
+        return true;
+      }
+    }
+    _showError('barcode_product_not_found'.tr);
+    return false;
+  }
+
+  Future<InvoiceCreateResult?> checkout() async {
+    if (cartItems.isEmpty || isCheckingOut.value) return null;
+
+    final isCredit = paymentMethod.value == 'Credit' && canSellOnCredit;
+    if (isCredit && customerNameController.text.trim().isEmpty) {
+      _showError('val_customer_name_required'.tr);
+      return null;
+    }
+
+    isCheckingOut.value = true;
+    try {
+      final invoiceItems = cartItems
+          .map(
+            (e) => InvoiceItemModel(
+              productId: e.product.serverId,
+              productName: e.product.name,
+              quantity: e.quantity,
+              unitPrice: e.product.price,
+              unitCostPrice: e.product.costPrice,
+              lineTotal: e.lineTotal,
+            ),
+          )
+          .toList();
+
+      final offlineInvoice = InvoiceModel.createOffline(
+        items: invoiceItems,
+        discount: effectiveDiscount,
+        paymentMethod: isCredit ? 'Credit' : 'Cash',
+        customerName: isCredit ? customerNameController.text.trim() : null,
+        cashierName: cashierName,
+      );
+
+      final result = await _invoiceRepository.createInvoice(
+        offlineInvoice: offlineInvoice,
+        isOnline: _network.isOnline.value,
+      );
+
+      // Deduct stock immediately locally and trigger low-stock alert if needed.
+      final notif = Get.isRegistered<NotificationService>()
+          ? Get.find<NotificationService>()
+          : null;
+      for (final cartItem in cartItems) {
+        final stored = await _productLocalSource.getByLocalId(
+          cartItem.product.localId,
+        );
+        if (stored != null) {
+          final nextQty = (stored.stockQuantity - cartItem.quantity).clamp(
+            0,
+            2147483647,
+          );
+          await _productLocalSource.upsertProduct(
+            stored.copyWith(
+              stockQuantity: nextQty,
+              updatedAt: DateTime.now(),
+            ),
+          );
+          if (nextQty <= stored.minStockAlert) {
+            await notif?.notifyLowStock(
+              productName: stored.name,
+              stockQuantity: nextQty,
+            );
+          }
+        }
+      }
+
+      if (Get.isRegistered<ProductController>()) {
+        await Get.find<ProductController>().fetchProducts(showLoader: false);
+      }
+      if (Get.isRegistered<InvoiceController>()) {
+        await Get.find<InvoiceController>().refreshFromLocal();
+      }
+      if (Get.isRegistered<DashboardController>() && _network.isOnline.value) {
+        await Get.find<DashboardController>().fetchSummary(showLoader: false);
+      }
+
+      clearCart();
+      return result;
+    } on ApiFailure catch (failure) {
+      _showError(failure.message);
+      return null;
+    } catch (_) {
+      _showError('invoice_issue_failed'.tr);
+      return null;
+    } finally {
+      isCheckingOut.value = false;
+    }
+  }
+
+  void _showError(String message) {
+    Get.snackbar(
+      'warning_title'.tr,
+      message,
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(16),
+      backgroundColor: AppTheme.errorColor,
+      colorText: Colors.white,
+    );
+  }
+}

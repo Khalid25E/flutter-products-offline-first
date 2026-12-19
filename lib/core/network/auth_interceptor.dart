@@ -12,6 +12,15 @@ class AuthInterceptor extends Interceptor {
   final TokenStorageService _tokenStorage;
   bool _isHandlingUnauthorized = false;
 
+  static final List<String> _publicAuthEndpoints = [
+    ApiConfig.loginEndpoint.toLowerCase(),
+    ApiConfig.registerEndpoint.toLowerCase(),
+    ApiConfig.verifyOtpEndpoint.toLowerCase(),
+    ApiConfig.resendOtpEndpoint.toLowerCase(),
+    ApiConfig.forgotPasswordEndpoint.toLowerCase(),
+    ApiConfig.resetPasswordEndpoint.toLowerCase(),
+  ];
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final token = _tokenStorage.accessToken;
@@ -28,9 +37,7 @@ class AuthInterceptor extends Interceptor {
   ) async {
     final statusCode = err.response?.statusCode;
     final path = err.requestOptions.path.toLowerCase();
-    final isAuthEndpoint =
-        path.contains(ApiConfig.loginEndpoint.toLowerCase()) ||
-        path.contains(ApiConfig.registerEndpoint.toLowerCase());
+    final isAuthEndpoint = _publicAuthEndpoints.any(path.contains);
 
     if (statusCode == 401 && !isAuthEndpoint && !_isHandlingUnauthorized) {
       _isHandlingUnauthorized = true;
@@ -40,8 +47,8 @@ class AuthInterceptor extends Interceptor {
           Get.offAllNamed(AppRoutes.login);
           if (!Get.isSnackbarOpen) {
             Get.snackbar(
-              'تنبيه',
-              'انتهت جلستك، يرجى تسجيل الدخول مجدداً.',
+              'warning_title'.tr,
+              'err_session_expired'.tr,
               snackPosition: SnackPosition.BOTTOM,
               margin: const EdgeInsets.all(16),
               backgroundColor: const Color(0xFF1A1F36),

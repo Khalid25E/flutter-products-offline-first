@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../../core/network/api_error_handler.dart';
 import '../../../../core/network/network_service.dart';
 import '../../../../core/routes/app_routes.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/storage/token_storage_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/models/product_model.dart';
@@ -14,11 +15,13 @@ class ProductController extends GetxController {
     required this._productRepository,
     required this._tokenStorage,
     required this._network,
+    this._notificationService,
   });
 
   final ProductRepository _productRepository;
   final TokenStorageService _tokenStorage;
   final NetworkService _network;
+  final NotificationService? _notificationService;
 
   final products = <ProductModel>[].obs;
   final isLoading = false.obs;
@@ -27,9 +30,30 @@ class ProductController extends GetxController {
   final errorMessage = ''.obs;
   final pendingCount = 0.obs;
 
+  final searchQuery = ''.obs;
+  final selectedCategoryId = RxnInt();
+  final lowStockOnly = false.obs;
+  final searchController = TextEditingController();
+
   Worker? _networkWorker;
 
+  NotificationService? get _notif =>
+      _notificationService ??
+      (Get.isRegistered<NotificationService>()
+          ? Get.find<NotificationService>()
+          : null);
+
   String get userEmail => _tokenStorage.userEmail ?? '';
+
+  String get currency => _tokenStorage.currency;
+
+  bool get isOwner => _tokenStorage.isOwner;
+
+  bool get canManageProducts => _tokenStorage.canManageProducts;
+
+  bool get canViewCostAndProfit => _tokenStorage.canViewCostAndProfit;
+
+  bool get canDeleteProducts => _tokenStorage.isOwner;
 
   int get totalCount => products.length;
 
@@ -37,6 +61,30 @@ class ProductController extends GetxController {
       products.where((item) => item.syncStatus == SyncStatus.synced).length;
 
   bool get isOnline => _network.isOnline.value;
+
+  List<ProductModel> get filteredProducts {
+    final query = searchQuery.value.trim().toLowerCase();
+    final catId = selectedCategoryId.value;
+    final onlyLow = lowStockOnly.value;
+
+    return products.where((product) {
+      if (onlyLow && !product.isLowStock) {
+        return false;
+      }
+      if (catId != null && product.categoryId != catId) {
+        return false;
+      }
+      if (query.isNotEmpty) {
+        final nameMatch = product.name.toLowerCase().contains(query);
+        final barcodeMatch =
+            product.barcode?.toLowerCase().contains(query) ?? false;
+        final categoryMatch =
+            product.categoryName?.toLowerCase().contains(query) ?? false;
+        return nameMatch || barcodeMatch || categoryMatch;
+      }
+      return true;
+    }).toList();
+  }
 
   @override
   void onInit() {
@@ -52,7 +100,31 @@ class ProductController extends GetxController {
   @override
   void onClose() {
     _networkWorker?.dispose();
+    searchController.dispose();
     super.onClose();
+  }
+
+  void updateSearch(String value) {
+    searchQuery.value = value;
+  }
+
+  void applyBarcodeSearch(String barcode) {
+    final cleaned = barcode.trim();
+    searchController.text = cleaned;
+    searchQuery.value = cleaned;
+  }
+
+  void clearSearch() {
+    searchController.clear();
+    searchQuery.value = '';
+  }
+
+  void selectCategory(int? categoryId) {
+    selectedCategoryId.value = categoryId;
+  }
+
+  void toggleLowStockOnly() {
+    lowStockOnly.value = !lowStockOnly.value;
   }
 
   Future<void> _refreshFromLocal() async {
@@ -88,9 +160,7 @@ class ProductController extends GetxController {
         !_network.isOnline.value ||
         !_tokenStorage.hasValidSession) {
       if (showFeedback && !_network.isOnline.value) {
-        _showInfoSnackbar(
-          'لا يوجد اتصال بالإنترنت حالياً، ستتم المزامنة تلقائياً عند عودة الاتصال.',
-        );
+        _showInfoSnackbar('sync_offline_notice'.tr);
       }
       return;
     }
@@ -99,10 +169,15 @@ class ProductController extends GetxController {
     errorMessage.value = '';
 
     try {
-      await _productRepository.sync();
+      final syncResult = await _productRepository.sync();
       await _refreshFromLocal();
+      if (syncResult.pushedCount > 0) {
+        await _notif?.notifySyncComplete(
+          syncedChangesCount: syncResult.pushedCount,
+        );
+      }
       if (showFeedback) {
-        _showSuccessSnackbar('تمت مزامنة المنتجات بنجاح');
+        _showSuccessSnackbar('sync_success'.tr);
       }
     } on ApiFailure catch (failure) {
       await _refreshFromLocal();
@@ -113,7 +188,7 @@ class ProductController extends GetxController {
       }
     } catch (_) {
       await _refreshFromLocal();
-      const fallback = 'تعذّر مزامنة المنتجات، يرجى المحاولة مرة أخرى.';
+      final fallback = 'sync_failed'.tr;
       if (products.isEmpty) {
         errorMessage.value = fallback;
       } else if (showFeedback) {
@@ -124,7 +199,16 @@ class ProductController extends GetxController {
     }
   }
 
-  Future<bool> addProduct(String name, double price) async {
+  Future<bool> addProduct(
+    String name,
+    double price, {
+    double costPrice = 0.0,
+    int stockQuantity = 0,
+    int minStockAlert = 5,
+    String? barcode,
+    int? categoryId,
+    String? categoryName,
+  }) async {
     if (isSubmitting.value) return false;
     isSubmitting.value = true;
 
@@ -132,17 +216,28 @@ class ProductController extends GetxController {
       final result = await _productRepository.addProduct(
         name: name,
         price: price,
+        costPrice: costPrice,
+        stockQuantity: stockQuantity,
+        minStockAlert: minStockAlert,
+        barcode: barcode,
+        categoryId: categoryId,
+        categoryName: categoryName,
         isOnline: _network.isOnline.value,
         onLocalSaved: _refreshFromLocal,
       );
       await _refreshFromLocal();
 
-      if (result.syncedWithServer) {
-        _showSuccessSnackbar('تمت إضافة المنتج بنجاح');
-      } else {
-        _showInfoSnackbar(
-          'تم حفظ المنتج على جهازك وستتم مزامنته تلقائياً عند توفر الاتصال',
+      if (stockQuantity <= minStockAlert) {
+        await _notif?.notifyLowStock(
+          productName: name.trim(),
+          stockQuantity: stockQuantity,
         );
+      }
+
+      if (result.syncedWithServer) {
+        _showSuccessSnackbar('product_added_success'.tr);
+      } else {
+        _showInfoSnackbar('product_added_local'.tr);
       }
       return true;
     } on ApiFailure catch (failure) {
@@ -151,7 +246,7 @@ class ProductController extends GetxController {
       return false;
     } catch (_) {
       await _refreshFromLocal();
-      _showErrorSnackbar('تعذّر إضافة المنتج، يرجى المحاولة مرة أخرى.');
+      _showErrorSnackbar('product_add_failed'.tr);
       return false;
     } finally {
       isSubmitting.value = false;
@@ -161,8 +256,16 @@ class ProductController extends GetxController {
   Future<bool> editProduct(
     ProductModel product,
     String newName,
-    double newPrice,
-  ) async {
+    double newPrice, {
+    double? newCostPrice,
+    int? newStockQuantity,
+    int? newMinStockAlert,
+    String? newBarcode,
+    bool updateBarcode = false,
+    int? newCategoryId,
+    String? newCategoryName,
+    bool updateCategory = false,
+  }) async {
     if (isSubmitting.value) return false;
     isSubmitting.value = true;
 
@@ -171,17 +274,32 @@ class ProductController extends GetxController {
         product: product,
         newName: newName,
         newPrice: newPrice,
+        newCostPrice: newCostPrice,
+        newStockQuantity: newStockQuantity,
+        newMinStockAlert: newMinStockAlert,
+        newBarcode: newBarcode,
+        updateBarcode: updateBarcode,
+        newCategoryId: newCategoryId,
+        newCategoryName: newCategoryName,
+        updateCategory: updateCategory,
         isOnline: _network.isOnline.value,
         onLocalSaved: _refreshFromLocal,
       );
       await _refreshFromLocal();
 
-      if (result.syncedWithServer) {
-        _showSuccessSnackbar('تم تحديث المنتج بنجاح');
-      } else {
-        _showInfoSnackbar(
-          'تم حفظ التعديل على جهازك وستتم مزامنته تلقائياً عند توفر الاتصال',
+      final effectiveQty = newStockQuantity ?? product.stockQuantity;
+      final effectiveAlert = newMinStockAlert ?? product.minStockAlert;
+      if (effectiveQty <= effectiveAlert) {
+        await _notif?.notifyLowStock(
+          productName: newName.trim(),
+          stockQuantity: effectiveQty,
         );
+      }
+
+      if (result.syncedWithServer) {
+        _showSuccessSnackbar('product_updated_success'.tr);
+      } else {
+        _showInfoSnackbar('product_updated_local'.tr);
       }
       return true;
     } on ApiFailure catch (failure) {
@@ -190,7 +308,7 @@ class ProductController extends GetxController {
       return false;
     } catch (_) {
       await _refreshFromLocal();
-      _showErrorSnackbar('تعذّر تحديث المنتج، يرجى المحاولة مرة أخرى.');
+      _showErrorSnackbar('product_update_failed'.tr);
       return false;
     } finally {
       isSubmitting.value = false;
@@ -204,10 +322,10 @@ class ProductController extends GetxController {
     try {
       await _productRepository.deleteLocallyOnly(product);
       await _refreshFromLocal();
-      _showSuccessSnackbar('تمت إزالة المنتج من هذا الجهاز');
+      _showSuccessSnackbar('product_removed_local'.tr);
       return true;
     } catch (_) {
-      _showErrorSnackbar('تعذّرت إزالة المنتج من الجهاز، يرجى المحاولة مجدداً.');
+      _showErrorSnackbar('product_remove_local_failed'.tr);
       return false;
     } finally {
       isSubmitting.value = false;
@@ -227,11 +345,9 @@ class ProductController extends GetxController {
       await _refreshFromLocal();
 
       if (result.syncedWithServer) {
-        _showSuccessSnackbar('تم حذف المنتج نهائياً بنجاح');
+        _showSuccessSnackbar('product_deleted_permanent'.tr);
       } else {
-        _showInfoSnackbar(
-          'تمت إزالة المنتج وسيُحذف نهائياً من الخادم عند عودة الاتصال',
-        );
+        _showInfoSnackbar('product_deleted_pending'.tr);
       }
       return true;
     } on ApiFailure catch (failure) {
@@ -240,7 +356,7 @@ class ProductController extends GetxController {
       return false;
     } catch (_) {
       await _refreshFromLocal();
-      _showErrorSnackbar('تعذّر حذف المنتج، يرجى المحاولة مرة أخرى.');
+      _showErrorSnackbar('product_delete_failed'.tr);
       return false;
     } finally {
       isSubmitting.value = false;
@@ -257,7 +373,7 @@ class ProductController extends GetxController {
 
   void _showSuccessSnackbar(String message) {
     Get.snackbar(
-      'تم بنجاح',
+      'success_title'.tr,
       message,
       snackPosition: SnackPosition.BOTTOM,
       margin: const EdgeInsets.all(16),
@@ -269,7 +385,7 @@ class ProductController extends GetxController {
 
   void _showInfoSnackbar(String message) {
     Get.snackbar(
-      'تم الحفظ محلياً',
+      'saved_locally_title'.tr,
       message,
       snackPosition: SnackPosition.BOTTOM,
       margin: const EdgeInsets.all(16),
@@ -281,7 +397,7 @@ class ProductController extends GetxController {
 
   void _showErrorSnackbar(String message) {
     Get.snackbar(
-      'تنبيه',
+      'warning_title'.tr,
       message,
       snackPosition: SnackPosition.BOTTOM,
       margin: const EdgeInsets.all(16),

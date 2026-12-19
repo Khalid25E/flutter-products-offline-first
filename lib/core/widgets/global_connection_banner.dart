@@ -26,8 +26,8 @@ class GlobalConnectionBanner extends StatelessWidget {
           : AppTheme.successColor;
       final icon = isOffline ? Icons.wifi_off_rounded : Icons.wifi_rounded;
       final message = isOffline
-          ? 'لا يوجد اتصال بالإنترنت — يتم الحفظ على الجهاز وستتم المزامنة تلقائياً عند عودة الاتصال'
-          : 'تمت استعادة الاتصال بالإنترنت';
+          ? 'offline_banner'.tr
+          : 'reconnected_banner'.tr;
 
       return Column(
         children: [

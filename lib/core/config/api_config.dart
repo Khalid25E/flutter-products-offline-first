@@ -3,11 +3,52 @@ class ApiConfig {
 
   static const String baseUrl = 'http://productapi.runasp.net';
 
+  // Auth
   static const String registerEndpoint = '/api/Auth/register';
+  static const String verifyOtpEndpoint = '/api/Auth/verify-otp';
+  static const String resendOtpEndpoint = '/api/Auth/resend-otp';
   static const String loginEndpoint = '/api/Auth/login';
-  static const String productsEndpoint = '/api/Products';
+  static const String forgotPasswordEndpoint = '/api/Auth/forgot-password';
+  static const String resetPasswordEndpoint = '/api/Auth/reset-password';
+  static const String changePasswordEndpoint = '/api/Auth/change-password';
+  static const String deleteAccountEndpoint = '/api/Auth/delete-account';
 
+  // Products
+  static const String productsEndpoint = '/api/Products';
   static String productByIdEndpoint(int id) => '$productsEndpoint/$id';
+  static String productByBarcodeEndpoint(String barcode) =>
+      '$productsEndpoint/barcode/${Uri.encodeComponent(barcode)}';
+
+  // Categories
+  static const String categoriesEndpoint = '/api/Categories';
+  static String categoryByIdEndpoint(int id) => '$categoriesEndpoint/$id';
+
+  // Dashboard
+  static const String dashboardSummaryEndpoint = '/api/Dashboard/summary';
+
+  // Invoices & Debts
+  static const String invoicesEndpoint = '/api/Invoices';
+  static String invoiceByIdEndpoint(int id) => '$invoicesEndpoint/$id';
+  static String invoiceMarkPaidEndpoint(int id) =>
+      '$invoicesEndpoint/$id/mark-paid';
+
+  // Purchases
+  static const String purchasesEndpoint = '/api/Purchases';
+  static String purchaseByIdEndpoint(int id) => '$purchasesEndpoint/$id';
+
+  // Expenses
+  static const String expensesEndpoint = '/api/Expenses';
+  static String expenseByIdEndpoint(int id) => '$expensesEndpoint/$id';
+
+  // Staff
+  static const String staffEndpoint = '/api/Staff';
+  static String staffToggleStatusEndpoint(String id) =>
+      '$staffEndpoint/$id/toggle-status';
+  static String staffPermissionsEndpoint(String id) =>
+      '$staffEndpoint/$id/permissions';
+
+  // Store
+  static const String storeEndpoint = '/api/Store';
 
   static const Duration connectTimeout = Duration(seconds: 25);
   static const Duration receiveTimeout = Duration(seconds: 25);
