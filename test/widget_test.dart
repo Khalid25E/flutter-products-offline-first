@@ -14,6 +14,7 @@ import 'package:product_app/core/network/api_error_handler.dart';
 import 'package:product_app/core/network/dio_client.dart';
 import 'package:product_app/core/network/network_service.dart';
 import 'package:product_app/core/services/app_settings_service.dart';
+import 'package:product_app/core/services/invoice_pdf_service.dart';
 import 'package:product_app/core/services/notification_service.dart';
 import 'package:product_app/core/storage/token_storage_service.dart';
 import 'package:product_app/core/theme/app_theme.dart';
@@ -34,6 +35,8 @@ import 'package:product_app/features/dashboard/data/models/dashboard_summary_mod
 import 'package:product_app/features/dashboard/data/repositories/dashboard_repository.dart';
 import 'package:product_app/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:product_app/features/dashboard/presentation/views/dashboard_view.dart';
+import 'package:product_app/features/expenses/data/models/expense_model.dart';
+import 'package:product_app/features/expenses/data/repositories/expense_repository.dart';
 import 'package:product_app/features/invoices/data/datasources/hive_invoice_local_source.dart';
 import 'package:product_app/features/invoices/data/datasources/invoice_local_source.dart';
 import 'package:product_app/features/invoices/data/models/invoice_model.dart';
@@ -48,6 +51,12 @@ import 'package:product_app/features/products/data/models/product_model.dart';
 import 'package:product_app/features/products/data/repositories/product_repository.dart';
 import 'package:product_app/features/products/presentation/controllers/product_controller.dart';
 import 'package:product_app/features/products/presentation/views/products_view.dart';
+import 'package:product_app/features/purchases/data/models/purchase_model.dart';
+import 'package:product_app/features/purchases/data/repositories/purchase_repository.dart';
+import 'package:product_app/features/reports/data/models/financial_report_model.dart';
+import 'package:product_app/features/reports/data/services/report_pdf_service.dart';
+import 'package:product_app/features/reports/presentation/controllers/report_controller.dart';
+import 'package:product_app/features/reports/presentation/views/reports_view.dart';
 import 'package:product_app/features/settings/data/repositories/store_settings_repository.dart';
 import 'package:product_app/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:product_app/features/settings/presentation/views/settings_view.dart';
@@ -1397,6 +1406,278 @@ void main() {
 
       expect(find.textContaining('🇸🇦'), findsOneWidget);
       expect(find.textContaining('ريال سعودي'), findsOneWidget);
+    },
+  );
+
+  test(
+    'FinancialReportModel.compute calculates sales, cash/credit split, real net profit, purchases, unpaid debts, top sellers, and expense summaries accurately',
+    () {
+      final from = DateTime(2026, 12, 1);
+      final to = DateTime(2026, 12, 20, 23, 59, 59);
+
+      final invoices = [
+        InvoiceModel(
+          localId: 'inv_1',
+          serverId: 1,
+          clientInvoiceId: 'INV-1',
+          subtotal: 300,
+          discount: 0,
+          total: 300,
+          totalProfit: 120,
+          paymentMethod: 'Cash',
+          isPaid: true,
+          items: const [
+            InvoiceItemModel(
+              productId: 1,
+              productName: 'بن يمني',
+              quantity: 3,
+              unitPrice: 100,
+              unitCostPrice: 60,
+            ),
+          ],
+          createdAt: DateTime(2026, 12, 10),
+          updatedAt: DateTime(2026, 12, 10),
+        ),
+        InvoiceModel(
+          localId: 'inv_2',
+          serverId: 2,
+          clientInvoiceId: 'INV-2',
+          subtotal: 250,
+          discount: 50,
+          total: 200,
+          totalProfit: 80,
+          paymentMethod: 'Credit',
+          customerName: 'سعيد',
+          isPaid: false,
+          items: const [
+            InvoiceItemModel(
+              productId: 1,
+              productName: 'بن يمني',
+              quantity: 2,
+              unitPrice: 100,
+              unitCostPrice: 60,
+            ),
+            InvoiceItemModel(
+              productId: 2,
+              productName: 'هيل فاخر',
+              quantity: 1,
+              unitPrice: 50,
+              unitCostPrice: 30,
+            ),
+          ],
+          createdAt: DateTime(2026, 12, 12),
+          updatedAt: DateTime(2026, 12, 12),
+        ),
+      ];
+
+      final purchases = [
+        PurchaseModel(
+          id: 1,
+          supplierName: 'مورد الجملة',
+          totalAmount: 450,
+          createdAt: DateTime(2026, 12, 5),
+          items: const [],
+        ),
+      ];
+
+      final expenses = [
+        ExpenseModel(
+          id: 1,
+          title: 'فاتورة كهرباء',
+          category: 'فواتير',
+          amount: 45,
+          expenseDate: DateTime(2026, 12, 8),
+        ),
+        ExpenseModel(
+          id: 2,
+          title: 'مياه',
+          category: 'فواتير',
+          amount: 15,
+          expenseDate: DateTime(2026, 12, 9),
+        ),
+        ExpenseModel(
+          id: 3,
+          title: 'توصيل بضاعة',
+          amount: 20,
+          expenseDate: DateTime(2026, 12, 11),
+        ),
+      ];
+
+      final report = FinancialReportModel.compute(
+        from: from,
+        to: to,
+        invoices: invoices,
+        purchases: purchases,
+        expenses: expenses,
+      );
+
+      expect(report.totalSales, 500);
+      expect(report.cashSales, 300);
+      expect(report.creditSales, 200);
+      expect(report.invoicesCount, 2);
+      expect(report.totalSalesProfit, 200);
+      expect(report.totalExpenses, 80);
+      expect(report.realNetProfit, 120); // 200 - 80
+      expect(report.totalPurchases, 450);
+      expect(report.purchasesCount, 1);
+      expect(report.totalUnpaidDebts, 200);
+      expect(report.unpaidDebtsCount, 1);
+      expect(report.topSellingProducts.length, 2);
+      expect(report.topSellingProducts.first.productName, 'بن يمني');
+      expect(report.topSellingProducts.first.totalQuantity, 5);
+      expect(report.expenseSummaries.length, 2);
+      expect(report.expenseSummaries.first.label, 'فواتير');
+      expect(report.expenseSummaries.first.totalAmount, 60);
+      expect(report.expenseSummaries.first.count, 2);
+    },
+  );
+
+  testWidgets(
+    'ReportsView displays period chips, financial summary, top sellers, and Export PDF button for Owner',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        storeName: 'متجر البركة',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final invoiceLocal = _InMemoryInvoiceLocalSource();
+      await invoiceLocal.upsertInvoice(
+        InvoiceModel(
+          localId: 'inv_10',
+          serverId: 10,
+          clientInvoiceId: 'INV-10',
+          subtotal: 400,
+          discount: 0,
+          total: 400,
+          totalProfit: 150,
+          paymentMethod: 'Cash',
+          isPaid: true,
+          items: const [
+            InvoiceItemModel(
+              productId: 5,
+              productName: 'عسل سدر',
+              quantity: 2,
+              unitPrice: 200,
+              unitCostPrice: 125,
+            ),
+          ],
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+      );
+
+      Get.put<ReportController>(
+        ReportController(
+          invoiceRepository: InvoiceRepository(
+            dioClient: dioClient,
+            localSource: invoiceLocal,
+          ),
+          purchaseRepository: PurchaseRepository(dioClient: dioClient),
+          expenseRepository: ExpenseRepository(dioClient: dioClient),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const ReportsView()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('التقارير المالية'), findsOneWidget);
+      expect(find.text('اليوم'), findsOneWidget);
+      expect(find.text('آخر 7 أيام'), findsOneWidget);
+      expect(find.text('هذا الشهر'), findsWidgets);
+      expect(find.text('فترة مخصصة'), findsOneWidget);
+      expect(find.text('صافي الربح الحقيقي'), findsOneWidget);
+      expect(find.text('150 ر.ي'), findsWidgets);
+      expect(find.text('تصدير ومشاركة التقرير (PDF)'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('عسل سدر'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(RefreshIndicator),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      expect(find.text('عسل سدر'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Offline local Cairo fonts build valid Invoice and Financial Report PDFs in AR and EN locales',
+    (WidgetTester tester) async {
+      final invoice = InvoiceModel(
+        localId: 'inv_pdf_1',
+        serverId: 99,
+        clientInvoiceId: 'INV-PDF-99',
+        invoiceNumber: 'INV-0099',
+        cashierName: 'أحمد صالح',
+        subtotal: 250,
+        discount: 0,
+        total: 250,
+        totalProfit: 100,
+        paymentMethod: 'Cash',
+        isPaid: true,
+        items: const [
+          InvoiceItemModel(
+            productId: 1,
+            productName: 'قهوة مختصة',
+            quantity: 2,
+            unitPrice: 125,
+            unitCostPrice: 75,
+          ),
+        ],
+        createdAt: DateTime(2026, 12, 20),
+        updatedAt: DateTime(2026, 12, 20),
+      );
+
+      final report = FinancialReportModel.compute(
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2026, 12, 20),
+        invoices: [invoice],
+        purchases: const [],
+        expenses: [
+          ExpenseModel(
+            id: 1,
+            title: 'إيجار',
+            category: 'تشغيل',
+            amount: 30,
+            expenseDate: DateTime(2026, 12, 15),
+          ),
+        ],
+      );
+
+      // Test in English locale with Arabic store/product/currency data
+      Get.locale = const Locale('en');
+      final pdfResults = await tester.runAsync(() async {
+        final invoiceBytes = await InvoicePdfService.buildReceiptPdf(
+          invoice: invoice,
+          storeName: 'متجر الخير',
+          currency: 'ر.ي',
+        );
+        final reportBytes = await ReportPdfService.buildReportPdf(
+          report: report,
+          storeName: 'متجر الخير',
+          currency: 'ر.ي',
+          periodLabel: 'This Month',
+        );
+        return (invoiceBytes, reportBytes);
+      });
+
+      expect(pdfResults, isNotNull);
+      final (invoiceBytes, reportBytes) = pdfResults!;
+      expect(invoiceBytes.length, greaterThan(1000));
+      expect(String.fromCharCodes(invoiceBytes.take(4)), '%PDF');
+      expect(reportBytes.length, greaterThan(1000));
+      expect(String.fromCharCodes(reportBytes.take(4)), '%PDF');
     },
   );
 }

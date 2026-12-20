@@ -94,6 +94,32 @@ class DashboardView extends GetView<DashboardController> {
           ],
         ),
         actions: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 4),
+            child: TextButton.icon(
+              onPressed: () => Get.toNamed(AppRoutes.reports),
+              style: TextButton.styleFrom(
+                foregroundColor: colorScheme.primary,
+                backgroundColor: colorScheme.primary.withValues(alpha: 0.1),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                minimumSize: const Size(0, 36),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.assessment_outlined, size: 18),
+              label: Text(
+                'reports_shortcut_label'.tr,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
           if (notifService != null)
             Obx(() {
               final unread = notifService.unreadCount;

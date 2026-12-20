@@ -445,6 +445,43 @@ class AppTranslations extends Translations {
     'confirm_with_password_label': 'أدخل كلمة المرور للتأكيد',
     'confirm_delete_account': 'تأكيد الحذف النهائي',
     'account_deleted_success': 'تم حذف الحساب والمتجر نهائياً.',
+
+    // v2.0 — Financial Reports
+    'financial_reports_title': 'التقارير المالية',
+    'reports_shortcut_label': 'التقارير',
+    'report_this_month': 'هذا الشهر',
+    'report_period_label': 'الفترة',
+    'report_generated_at': 'تاريخ الإصدار',
+    'report_summary_section': 'الملخص المالي',
+    'report_total_sales': 'إجمالي المبيعات',
+    'report_cash_sales': 'المبيعات النقدية',
+    'report_credit_sales': 'المبيعات الآجلة',
+    'report_invoices_count_short': '@count فاتورة',
+    'report_sales_profit': 'أرباح المبيعات',
+    'report_operating_expenses': 'المصاريف التشغيلية',
+    'report_real_net_profit': 'صافي الربح الحقيقي',
+    'report_net_profit_formula': 'أرباح المبيعات (@profit) - المصاريف (@expenses)',
+    'report_period_purchases': 'مشتريات الفترة',
+    'report_unpaid_debts': 'الديون غير المسددة',
+    'report_records_count': '@count عملية',
+    'report_top_products_section': 'أكثر المنتجات مبيعاً في الفترة',
+    'report_no_top_products': 'لا توجد مبيعات منتجات في هذه الفترة.',
+    'report_revenue_col': 'المبيعات',
+    'report_expenses_summary_section': 'ملخص المصاريف',
+    'report_no_expenses': 'لا توجد مصاريف مسجلة في هذه الفترة.',
+    'report_expense_item_col': 'البند / التصنيف',
+    'report_count_col': 'العدد',
+    'report_general_expense': 'مصروف عام',
+    'report_empty_title': 'لا توجد بيانات مالية لهذه الفترة',
+    'report_empty_subtitle':
+        'جرّب اختيار فترة زمنية أخرى أو ابدأ بتسجيل المبيعات والمصاريف.',
+    'report_offline_notice':
+        'أنت غير متصل بالإنترنت حالياً؛ يتم عرض الفواتير المحفوظة على جهازك فقط. اتصل بالإنترنت لعرض التقرير المالي الكامل.',
+    'report_offline_empty':
+        'يرجى الاتصال بالإنترنت لعرض التقرير المالي الشامل.',
+    'export_share_report_pdf': 'تصدير ومشاركة التقرير (PDF)',
+    'report_pdf_export_failed':
+        'تعذر إنشاء ملف التقرير المالي حالياً. يرجى المحاولة مرة أخرى.',
   };
 
   static const Map<String, String> _en = {
@@ -901,5 +938,42 @@ class AppTranslations extends Translations {
     'confirm_with_password_label': 'Enter your password to confirm',
     'confirm_delete_account': 'Confirm Permanent Deletion',
     'account_deleted_success': 'Account and store deleted permanently.',
+
+    // v2.0 — Financial Reports
+    'financial_reports_title': 'Financial Reports',
+    'reports_shortcut_label': 'Reports',
+    'report_this_month': 'This Month',
+    'report_period_label': 'Period',
+    'report_generated_at': 'Generated At',
+    'report_summary_section': 'Financial Summary',
+    'report_total_sales': 'Total Sales',
+    'report_cash_sales': 'Cash Sales',
+    'report_credit_sales': 'Credit Sales',
+    'report_invoices_count_short': '@count invoices',
+    'report_sales_profit': 'Sales Profit',
+    'report_operating_expenses': 'Operating Expenses',
+    'report_real_net_profit': 'Real Net Profit',
+    'report_net_profit_formula': 'Sales profit (@profit) - Expenses (@expenses)',
+    'report_period_purchases': 'Period Purchases',
+    'report_unpaid_debts': 'Unpaid Debts',
+    'report_records_count': '@count entries',
+    'report_top_products_section': 'Top Selling Products',
+    'report_no_top_products': 'No product sales recorded in this period.',
+    'report_revenue_col': 'Sales',
+    'report_expenses_summary_section': 'Expenses Summary',
+    'report_no_expenses': 'No expenses recorded in this period.',
+    'report_expense_item_col': 'Item / Category',
+    'report_count_col': 'Count',
+    'report_general_expense': 'General Expense',
+    'report_empty_title': 'No financial data for this period',
+    'report_empty_subtitle':
+        'Try choosing another date range or record sales and expenses first.',
+    'report_offline_notice':
+        'You are currently offline; showing invoices saved on this device only. Connect to the internet for the complete financial report.',
+    'report_offline_empty':
+        'Please connect to the internet to load the full financial report.',
+    'export_share_report_pdf': 'Export & Share Report (PDF)',
+    'report_pdf_export_failed':
+        'Could not generate the financial report PDF. Please try again.',
   };
 }

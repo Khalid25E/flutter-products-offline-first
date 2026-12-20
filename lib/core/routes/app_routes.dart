@@ -14,4 +14,5 @@ class AppRoutes {
   static const String purchases = '/purchases';
   static const String expenses = '/expenses';
   static const String staff = '/staff';
+  static const String reports = '/reports';
 }

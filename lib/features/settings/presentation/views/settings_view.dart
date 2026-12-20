@@ -125,6 +125,16 @@ class SettingsView extends GetView<SettingsController> {
                     const Divider(height: 1),
                     ListTile(
                       leading: Icon(
+                        Icons.assessment_outlined,
+                        color: AppTheme.successColor,
+                      ),
+                      title: Text('financial_reports_title'.tr),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Get.toNamed(AppRoutes.reports),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(
                         Icons.local_shipping_outlined,
                         color: colorScheme.secondary,
                       ),

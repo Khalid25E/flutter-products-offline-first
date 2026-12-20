@@ -21,6 +21,8 @@ import '../../features/products/presentation/views/products_view.dart';
 import '../../features/purchases/data/repositories/purchase_repository.dart';
 import '../../features/purchases/presentation/controllers/purchase_controller.dart';
 import '../../features/purchases/presentation/views/purchases_view.dart';
+import '../../features/reports/presentation/controllers/report_controller.dart';
+import '../../features/reports/presentation/views/reports_view.dart';
 import '../../features/shell/presentation/bindings/main_shell_binding.dart';
 import '../../features/shell/presentation/views/main_shell_view.dart';
 import '../../features/staff/data/repositories/staff_repository.dart';
@@ -156,6 +158,40 @@ class AppPages {
         );
         Get.lazyPut<StaffController>(
           () => StaffController(repository: Get.find<StaffRepository>()),
+        );
+      }),
+      middlewares: [AuthGuardMiddleware()],
+    ),
+    GetPage(
+      name: AppRoutes.reports,
+      page: () => const ReportsView(),
+      binding: BindingsBuilder(() {
+        if (!Get.isRegistered<InvoiceRepository>()) {
+          Get.lazyPut<InvoiceRepository>(
+            () => InvoiceRepository(
+              dioClient: Get.find<DioClient>(),
+              localSource: Get.find<InvoiceLocalSource>(),
+            ),
+          );
+        }
+        if (!Get.isRegistered<PurchaseRepository>()) {
+          Get.lazyPut<PurchaseRepository>(
+            () => PurchaseRepository(dioClient: Get.find<DioClient>()),
+          );
+        }
+        if (!Get.isRegistered<ExpenseRepository>()) {
+          Get.lazyPut<ExpenseRepository>(
+            () => ExpenseRepository(dioClient: Get.find<DioClient>()),
+          );
+        }
+        Get.lazyPut<ReportController>(
+          () => ReportController(
+            invoiceRepository: Get.find<InvoiceRepository>(),
+            purchaseRepository: Get.find<PurchaseRepository>(),
+            expenseRepository: Get.find<ExpenseRepository>(),
+            tokenStorage: Get.find<TokenStorageService>(),
+            network: Get.find<NetworkService>(),
+          ),
         );
       }),
       middlewares: [AuthGuardMiddleware()],

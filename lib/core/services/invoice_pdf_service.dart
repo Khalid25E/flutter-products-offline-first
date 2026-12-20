@@ -6,16 +6,15 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../features/invoices/data/models/invoice_model.dart';
+import 'pdf_font_helper.dart';
 
 class InvoicePdfService {
   InvoicePdfService._();
 
-  static final RegExp _arabicRegex = RegExp(r'[\u0600-\u06FF]');
-
-  static bool _containsArabic(String text) => _arabicRegex.hasMatch(text);
+  static bool _containsArabic(String text) => PdfFontHelper.containsArabic(text);
 
   static pw.TextDirection _directionFor(String text) =>
-      _containsArabic(text) ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+      PdfFontHelper.directionFor(text);
 
   static String _fmt(double value) {
     if (value == value.roundToDouble()) {
@@ -52,14 +51,9 @@ class InvoicePdfService {
     required String storeName,
     required String currency,
   }) async {
-    pw.Font? regularFont;
-    pw.Font? boldFont;
-    try {
-      regularFont = await PdfGoogleFonts.cairoRegular();
-      boldFont = await PdfGoogleFonts.cairoBold();
-    } catch (_) {
-      // Offline fallback to built-in PDF font if Google Fonts cannot be fetched.
-    }
+    final fonts = await PdfFontHelper.loadCairoFonts();
+    final regularFont = fonts.regular;
+    final boldFont = fonts.bold;
 
     final isArabicLocale = Get.locale?.languageCode != 'en';
     final pageDirection = isArabicLocale
@@ -72,16 +66,14 @@ class InvoicePdfService {
       fontSize: 10.5,
     );
     final boldStyle = pw.TextStyle(
-      font: boldFont ?? regularFont,
+      font: boldFont,
       fontBold: boldFont,
       fontWeight: pw.FontWeight.bold,
       fontSize: 10.5,
     );
 
     final pdf = pw.Document(
-      theme: (regularFont != null && boldFont != null)
-          ? pw.ThemeData.withFont(base: regularFont, bold: boldFont)
-          : null,
+      theme: pw.ThemeData.withFont(base: regularFont, bold: boldFont),
     );
 
     final paymentLabel = invoice.isCredit
