@@ -22,6 +22,7 @@ class PurchaseController extends GetxController {
   final isLoading = false.obs;
   final isSubmitting = false.obs;
   final errorMessage = ''.obs;
+  final customDateRange = Rxn<DateTimeRange>();
 
   String get currency => _tokenStorage.currency;
 
@@ -31,11 +32,23 @@ class PurchaseController extends GetxController {
     fetchPurchases();
   }
 
+  Future<void> applyDateRange(DateTimeRange? range) async {
+    customDateRange.value = range;
+    await fetchPurchases(showLoader: true);
+  }
+
   Future<void> fetchPurchases({bool showLoader = true}) async {
     if (showLoader) isLoading.value = true;
     errorMessage.value = '';
     try {
-      final data = await _repository.getPurchases();
+      final range = customDateRange.value;
+      final from = range != null
+          ? DateTime(range.start.year, range.start.month, range.start.day)
+          : null;
+      final to = range != null
+          ? DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59)
+          : null;
+      final data = await _repository.getPurchases(from: from, to: to);
       purchases.assignAll(data);
     } on ApiFailure catch (failure) {
       errorMessage.value = failure.message;

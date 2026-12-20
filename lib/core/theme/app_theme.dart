@@ -24,7 +24,11 @@ class AppTheme {
 
   static ThemeData get lightTheme => light;
 
-  static ThemeData get light {
+  static final ThemeData light = _buildLightTheme();
+
+  static final ThemeData dark = _buildDarkTheme();
+
+  static ThemeData _buildLightTheme() {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primaryColor,
       primary: primaryColor,
@@ -173,7 +177,7 @@ class AppTheme {
     );
   }
 
-  static ThemeData get dark {
+  static ThemeData _buildDarkTheme() {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: darkPrimaryColor,
       primary: darkPrimaryColor,

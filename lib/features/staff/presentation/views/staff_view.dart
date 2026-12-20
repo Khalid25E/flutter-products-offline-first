@@ -324,10 +324,16 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + bottomInset),
-      child: Form(
+    final bottomPadding =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom +
+        16;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -393,6 +399,7 @@ class _AddStaffSheetState extends State<_AddStaffSheet> {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -421,41 +428,50 @@ class _EditPermissionsSheetState extends State<_EditPermissionsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'edit_permissions_title'.trParams({
-              'name': widget.member.fullName,
-            }),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 12),
-          _PermissionsSwitchGroup(
-            permissions: _permissions,
-            onChanged: (next) => setState(() => _permissions = next),
-          ),
-          const SizedBox(height: 18),
-          Obx(
-            () => FilledButton(
-              onPressed: widget.controller.isSubmitting.value
-                  ? null
-                  : () async {
-                      final ok = await widget.controller.updateStaffPermissions(
-                        widget.member,
-                        _permissions,
-                      );
-                      if (ok && context.mounted) {
-                        Navigator.of(context).pop();
-                      }
-                    },
-              child: Text('save_changes'.tr),
+    final bottomPadding =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom +
+        16;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'edit_permissions_title'.trParams({
+                'name': widget.member.fullName,
+              }),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            _PermissionsSwitchGroup(
+              permissions: _permissions,
+              onChanged: (next) => setState(() => _permissions = next),
+            ),
+            const SizedBox(height: 18),
+            Obx(
+              () => FilledButton(
+                onPressed: widget.controller.isSubmitting.value
+                    ? null
+                    : () async {
+                        final ok = await widget.controller
+                            .updateStaffPermissions(
+                              widget.member,
+                              _permissions,
+                            );
+                        if (ok && context.mounted) {
+                          Navigator.of(context).pop();
+                        }
+                      },
+                child: Text('save_changes'.tr),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

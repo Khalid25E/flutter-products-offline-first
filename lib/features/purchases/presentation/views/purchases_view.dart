@@ -15,6 +15,23 @@ class PurchasesView extends GetView<PurchaseController> {
 
   String _fmtDate(DateTime dt) => '${dt.year}/${dt.month}/${dt.day}';
 
+  String _fmtRange(DateTimeRange range) =>
+      '${range.start.day}/${range.start.month} - ${range.end.day}/${range.end.month}';
+
+  Future<void> _pickDateRange(BuildContext context) async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: controller.customDateRange.value,
+      helpText: 'select_date_range_help'.tr,
+    );
+    if (picked != null) {
+      await controller.applyDateRange(picked);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -22,170 +39,205 @@ class PurchasesView extends GetView<PurchaseController> {
     return Scaffold(
       appBar: AppBar(title: Text('purchases_title'.tr)),
       body: Obx(() {
-        if (controller.isLoading.value && controller.purchases.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        if (controller.errorMessage.isNotEmpty &&
-            controller.purchases.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+        return Column(
+          children: [
+            SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                 children: [
-                  Icon(
-                    Icons.cloud_off_rounded,
-                    size: 46,
-                    color: colorScheme.error,
+                  FilterChip(
+                    label: Text('date_all'.tr),
+                    selected: controller.customDateRange.value == null,
+                    onSelected: (_) => controller.applyDateRange(null),
+                    visualDensity: VisualDensity.compact,
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    controller.errorMessage.value,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: 170,
-                    child: FilledButton(
-                      onPressed: controller.fetchPurchases,
-                      child: Text('retry'.tr),
+                  const SizedBox(width: 8),
+                  FilterChip(
+                    avatar: const Icon(Icons.date_range_rounded, size: 16),
+                    label: Text(
+                      controller.customDateRange.value != null
+                          ? _fmtRange(controller.customDateRange.value!)
+                          : 'custom_date_range'.tr,
                     ),
+                    selected: controller.customDateRange.value != null,
+                    onSelected: (_) => _pickDateRange(context),
+                    visualDensity: VisualDensity.compact,
                   ),
                 ],
               ),
             ),
-          );
-        }
-
-        if (controller.purchases.isEmpty) {
-          return RefreshIndicator(
-            onRefresh: () => controller.fetchPurchases(showLoader: false),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: [
-                const SizedBox(height: 110),
-                Center(
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.local_shipping_outlined,
-                        size: 54,
-                        color: colorScheme.primary.withValues(alpha: 0.5),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'no_purchases_title'.tr,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'no_purchases_subtitle'.tr,
-                        style: TextStyle(color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Expanded(
+              child: _buildBody(context, colorScheme),
             ),
-          );
-        }
-
-        return RefreshIndicator(
-          onRefresh: () => controller.fetchPurchases(showLoader: false),
-          child: ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
-            itemCount: controller.purchases.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final purchase = controller.purchases[index];
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              purchase.supplierName,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${_fmt(purchase.totalAmount)} ${controller.currency}',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'delete'.tr,
-                            onPressed: () =>
-                                _confirmDelete(context, purchase),
-                            icon: Icon(
-                              Icons.delete_outline_rounded,
-                              color: colorScheme.error,
-                              size: 20,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        '${purchase.displayNumber} • ${_fmtDate(purchase.createdAt)}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      if (purchase.items.isNotEmpty) ...[
-                        const Divider(height: 18),
-                        ...purchase.items.map(
-                          (item) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${item.productName} × ${item.quantity}',
-                                    style: const TextStyle(fontSize: 13.5),
-                                  ),
-                                ),
-                                Text(
-                                  '${_fmt(item.lineTotal)} ${controller.currency}',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+          ],
         );
       }),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openAddPurchaseSheet(context),
         icon: const Icon(Icons.add_rounded),
         label: Text('add_purchase'.tr),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, ColorScheme colorScheme) {
+    if (controller.isLoading.value && controller.purchases.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (controller.errorMessage.isNotEmpty && controller.purchases.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.cloud_off_rounded,
+                size: 46,
+                color: colorScheme.error,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                controller.errorMessage.value,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: 170,
+                child: FilledButton(
+                  onPressed: controller.fetchPurchases,
+                  child: Text('retry'.tr),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (controller.purchases.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => controller.fetchPurchases(showLoader: false),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            const SizedBox(height: 100),
+            Center(
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.local_shipping_outlined,
+                    size: 54,
+                    color: colorScheme.primary.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'no_purchases_title'.tr,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'no_purchases_subtitle'.tr,
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => controller.fetchPurchases(showLoader: false),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
+        itemCount: controller.purchases.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          final purchase = controller.purchases[index];
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          purchase.supplierName,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${_fmt(purchase.totalAmount)} ${controller.currency}',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'delete'.tr,
+                        onPressed: () => _confirmDelete(context, purchase),
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          color: colorScheme.error,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '${purchase.displayNumber} • ${_fmtDate(purchase.createdAt)}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (purchase.items.isNotEmpty) ...[
+                    const Divider(height: 18),
+                    ...purchase.items.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${item.productName} × ${item.quantity}',
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
+                            ),
+                            Text(
+                              '${_fmt(item.lineTotal)} ${controller.currency}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -332,11 +384,16 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomPadding =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom +
+        16;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + bottomInset),
-      child: Form(
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -497,6 +554,7 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -111,6 +111,7 @@ class PosView extends GetView<PosController> {
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final product = products[index];
+                  final isOutOfStock = product.stockQuantity <= 0;
                   final inCart = controller.cartItems.firstWhereOrNull(
                     (c) => c.product.localId == product.localId,
                   );
@@ -120,33 +121,76 @@ class PosView extends GetView<PosController> {
                       onTap: () => controller.addToCart(product),
                       leading: CircleAvatar(
                         backgroundColor:
-                            (inCart != null
-                                    ? AppTheme.successColor
-                                    : colorScheme.primary)
+                            (isOutOfStock
+                                    ? colorScheme.error
+                                    : (inCart != null
+                                          ? AppTheme.successColor
+                                          : colorScheme.primary))
                                 .withValues(alpha: 0.14),
-                        child: inCart != null
-                            ? Text(
-                                '${inCart.quantity}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.successColor,
-                                ),
-                              )
-                            : Icon(
-                                Icons.add_shopping_cart_rounded,
-                                color: colorScheme.primary,
+                        child: isOutOfStock
+                            ? Icon(
+                                Icons.remove_shopping_cart_outlined,
+                                color: colorScheme.error,
                                 size: 20,
-                              ),
+                              )
+                            : (inCart != null
+                                  ? Text(
+                                      '${inCart.quantity}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.successColor,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.add_shopping_cart_rounded,
+                                      color: colorScheme.primary,
+                                      size: 20,
+                                    )),
                       ),
                       title: Text(
                         product.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: isOutOfStock
+                              ? colorScheme.onSurfaceVariant
+                              : colorScheme.onSurface,
+                        ),
                       ),
-                      subtitle: Text(
-                        '${_fmt(product.price)} ${controller.currency} • ${'quantity_prefix'.tr} ${product.stockQuantity}',
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${_fmt(product.price)} ${controller.currency} • ${'quantity_prefix'.tr} ${product.stockQuantity}',
+                          ),
+                          if (isOutOfStock) ...[
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.error.withValues(
+                                  alpha: 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'out_of_stock_badge'.tr,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       trailing: IconButton.filledTonal(
-                        onPressed: () => controller.addToCart(product),
+                        onPressed: isOutOfStock
+                            ? null
+                            : () => controller.addToCart(product),
                         icon: const Icon(Icons.add_rounded, size: 20),
                       ),
                     ),
@@ -160,7 +204,6 @@ class PosView extends GetView<PosController> {
           Obx(() {
             if (controller.cartItems.isEmpty) return const SizedBox.shrink();
             return Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               decoration: BoxDecoration(
                 color: colorScheme.surface,
                 border: Border(
@@ -174,42 +217,48 @@ class PosView extends GetView<PosController> {
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'cart_items_count'.trParams({
-                            'count': '${controller.totalItemsCount}',
-                          }),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'cart_items_count'.trParams({
+                                'count': '${controller.totalItemsCount}',
+                              }),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            Text(
+                              '${_fmt(controller.finalTotal)} ${controller.currency}',
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          '${_fmt(controller.finalTotal)} ${controller.currency}',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: colorScheme.primary,
-                          ),
+                      ),
+                      SizedBox(
+                        width: 185,
+                        child: FilledButton.icon(
+                          onPressed: () => _openCartSheet(context),
+                          icon: const Icon(Icons.shopping_cart_checkout_rounded),
+                          label: Text('review_and_checkout'.tr),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  SizedBox(
-                    width: 185,
-                    child: FilledButton.icon(
-                      onPressed: () => _openCartSheet(context),
-                      icon: const Icon(Icons.shopping_cart_checkout_rounded),
-                      label: Text('review_and_checkout'.tr),
-                    ),
-                  ),
-                ],
+                ),
               ),
             );
           }),
@@ -235,10 +284,14 @@ class PosView extends GetView<PosController> {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (sheetContext) {
-        final bottomInset = MediaQuery.of(sheetContext).viewInsets.bottom;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + bottomInset),
+        final bottomPadding =
+            MediaQuery.viewInsetsOf(sheetContext).bottom +
+            MediaQuery.paddingOf(sheetContext).bottom +
+            16;
+        return SafeArea(
+          top: false,
           child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
             child: Obx(
               () => Column(
                 mainAxisSize: MainAxisSize.min,

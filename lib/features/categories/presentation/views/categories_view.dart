@@ -127,7 +127,8 @@ class CategoriesView extends GetView<CategoryController> {
                             ),
                             IconButton(
                               tooltip: 'delete'.tr,
-                              onPressed: () => _confirmDelete(context, category),
+                              onPressed: () =>
+                                  _confirmDelete(context, category),
                               icon: Icon(
                                 Icons.delete_outline_rounded,
                                 color: colorScheme.error,
@@ -156,65 +157,13 @@ class CategoriesView extends GetView<CategoryController> {
     BuildContext context,
     CategoryModel? category,
   ) async {
-    final formKey = GlobalKey<FormState>();
-    final nameController = TextEditingController(text: category?.name ?? '');
-    final isEditing = category != null;
-
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          isEditing ? 'edit_category_title'.tr : 'add_category_title'.tr,
-        ),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: nameController,
-            autofocus: true,
-            validator: (value) {
-              final text = value?.trim() ?? '';
-              if (text.isEmpty) return 'val_category_name_required'.tr;
-              if (text.length < 2) return 'val_category_name_short'.tr;
-              return null;
-            },
-            decoration: InputDecoration(
-              labelText: 'category_name_label'.tr,
-              hintText: 'category_name_hint'.tr,
-              prefixIcon: const Icon(Icons.category_outlined),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text('cancel'.tr),
-          ),
-          Obx(
-            () => FilledButton(
-              onPressed: controller.isSubmitting.value
-                  ? null
-                  : () async {
-                      if (!(formKey.currentState?.validate() ?? false)) return;
-                      final ok = isEditing
-                          ? await controller.editCategory(
-                              category,
-                              nameController.text.trim(),
-                            )
-                          : await controller.addCategory(
-                              nameController.text.trim(),
-                            );
-                      if (ok && dialogContext.mounted) {
-                        Navigator.of(dialogContext).pop();
-                      }
-                    },
-              style: FilledButton.styleFrom(minimumSize: const Size(100, 42)),
-              child: Text(isEditing ? 'save_changes'.tr : 'save'.tr),
-            ),
-          ),
-        ],
+      builder: (_) => _CategoryFormDialog(
+        controller: controller,
+        category: category,
       ),
     );
-    nameController.dispose();
   }
 
   Future<void> _confirmDelete(
@@ -248,5 +197,92 @@ class CategoriesView extends GetView<CategoryController> {
     if (confirmed == true) {
       await controller.deleteCategory(category);
     }
+  }
+}
+
+class _CategoryFormDialog extends StatefulWidget {
+  const _CategoryFormDialog({
+    required this.controller,
+    this.category,
+  });
+
+  final CategoryController controller;
+  final CategoryModel? category;
+
+  @override
+  State<_CategoryFormDialog> createState() => _CategoryFormDialogState();
+}
+
+class _CategoryFormDialogState extends State<_CategoryFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+
+  bool get _isEditing => widget.category != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.category?.name ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final ok = _isEditing
+        ? await widget.controller.editCategory(
+            widget.category!,
+            _nameController.text.trim(),
+          )
+        : await widget.controller.addCategory(_nameController.text.trim());
+    if (ok && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        _isEditing ? 'edit_category_title'.tr : 'add_category_title'.tr,
+      ),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _nameController,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => _submit(),
+          validator: (value) {
+            final text = value?.trim() ?? '';
+            if (text.isEmpty) return 'val_category_name_required'.tr;
+            if (text.length < 2) return 'val_category_name_short'.tr;
+            return null;
+          },
+          decoration: InputDecoration(
+            labelText: 'category_name_label'.tr,
+            hintText: 'category_name_hint'.tr,
+            prefixIcon: const Icon(Icons.category_outlined),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('cancel'.tr),
+        ),
+        Obx(
+          () => FilledButton(
+            onPressed: widget.controller.isSubmitting.value ? null : _submit,
+            style: FilledButton.styleFrom(minimumSize: const Size(100, 42)),
+            child: Text(_isEditing ? 'save_changes'.tr : 'save'.tr),
+          ),
+        ),
+      ],
+    );
   }
 }

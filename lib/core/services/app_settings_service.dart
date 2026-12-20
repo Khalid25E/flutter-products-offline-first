@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -45,10 +47,10 @@ class AppSettingsService extends GetxService {
   Future<void> setDarkMode(bool dark) async {
     if (isDarkMode.value == dark) return;
     isDarkMode.value = dark;
-    await _storage.write(_isDarkModeKey, dark);
     if (!Get.testMode) {
       Get.changeThemeMode(themeMode);
     }
+    unawaited(_storage.write(_isDarkModeKey, dark));
   }
 
   Future<void> toggleTheme() => setDarkMode(!isDarkMode.value);
@@ -57,12 +59,12 @@ class AppSettingsService extends GetxService {
     final normalized = code == 'en' ? 'en' : 'ar';
     if (languageCode.value == normalized) return;
     languageCode.value = normalized;
-    await _storage.write(_languageCodeKey, normalized);
     final nextLocale = Locale(normalized);
     Get.locale = nextLocale;
     if (!Get.testMode) {
-      await Get.updateLocale(nextLocale);
+      unawaited(Get.updateLocale(nextLocale));
     }
+    unawaited(_storage.write(_languageCodeKey, normalized));
   }
 
   Future<void> toggleLanguage() => setLanguage(isArabic ? 'en' : 'ar');

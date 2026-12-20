@@ -13,7 +13,7 @@ import '../../data/repositories/invoice_repository.dart';
 
 enum InvoiceFilter { all, unpaidDebts, cash, credit }
 
-enum InvoiceDateFilter { all, today, last7Days }
+enum InvoiceDateFilter { all, today, last7Days, custom }
 
 class InvoiceController extends GetxController {
   InvoiceController({
@@ -32,6 +32,7 @@ class InvoiceController extends GetxController {
   final isUpdating = false.obs;
   final selectedFilter = InvoiceFilter.all.obs;
   final selectedDateFilter = InvoiceDateFilter.all.obs;
+  final customDateRange = Rxn<DateTimeRange>();
 
   Worker? _networkWorker;
 
@@ -73,10 +74,75 @@ class InvoiceController extends GetxController {
           if (invoice.createdAt.isBefore(startOfToday)) return false;
         case InvoiceDateFilter.last7Days:
           if (invoice.createdAt.isBefore(sevenDaysAgo)) return false;
+        case InvoiceDateFilter.custom:
+          final range = customDateRange.value;
+          if (range != null) {
+            final rangeStart = DateTime(
+              range.start.year,
+              range.start.month,
+              range.start.day,
+            );
+            final rangeEnd = DateTime(
+              range.end.year,
+              range.end.month,
+              range.end.day,
+              23,
+              59,
+              59,
+              999,
+            );
+            if (invoice.createdAt.isBefore(rangeStart) ||
+                invoice.createdAt.isAfter(rangeEnd)) {
+              return false;
+            }
+          }
       }
 
       return true;
     }).toList();
+  }
+
+  Future<void> selectDateFilter(InvoiceDateFilter filter) async {
+    selectedDateFilter.value = filter;
+    if (filter != InvoiceDateFilter.custom) {
+      customDateRange.value = null;
+      await fetchInvoices(showLoader: false);
+    }
+  }
+
+  Future<void> applyCustomDateRange(DateTimeRange range) async {
+    customDateRange.value = range;
+    selectedDateFilter.value = InvoiceDateFilter.custom;
+
+    if (!_network.isOnline.value || !_tokenStorage.hasValidSession) {
+      return;
+    }
+
+    isLoading.value = true;
+    try {
+      final from = DateTime(
+        range.start.year,
+        range.start.month,
+        range.start.day,
+      );
+      final to = DateTime(
+        range.end.year,
+        range.end.month,
+        range.end.day,
+        23,
+        59,
+        59,
+      );
+      final remote = await _repository.fetchRemoteInvoices(from: from, to: to);
+      final pending = await _repository.getPendingLocalInvoices();
+      final combined = <InvoiceModel>[...pending, ...remote];
+      combined.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      invoices.assignAll(combined);
+    } on ApiFailure catch (failure) {
+      _showError(failure.message);
+    } finally {
+      isLoading.value = false;
+    }
   }
 
   @override

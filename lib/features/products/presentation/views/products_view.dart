@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/routes/app_routes.dart';
@@ -49,10 +50,16 @@ class ProductsView extends GetView<ProductController> {
         ),
         actions: [
           if (controller.isOwner)
-            IconButton(
-              tooltip: 'manage_categories'.tr,
-              onPressed: () => Get.toNamed(AppRoutes.categories),
-              icon: const Icon(Icons.category_outlined),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: TextButton.icon(
+                onPressed: () => Get.toNamed(AppRoutes.categories),
+                icon: const Icon(Icons.category_outlined, size: 19),
+                label: Text('categories_title'.tr),
+                style: TextButton.styleFrom(
+                  foregroundColor: colorScheme.primary,
+                ),
+              ),
             ),
           if (!embedded)
             Padding(
@@ -524,58 +531,60 @@ class _SyncStatsBarState extends State<_SyncStatsBar>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _StatPill(
-                  label: 'stat_total'.tr,
-                  count: widget.totalCount,
-                  dotColor: colorScheme.primary,
-                ),
-                _StatPill(
-                  label: 'stat_synced'.tr,
-                  count: widget.syncedCount,
-                  dotColor: AppTheme.successColor,
-                ),
-                _StatPill(
-                  label: 'stat_pending'.tr,
-                  count: widget.pendingCount,
-                  dotColor: AppTheme.warningColor,
-                ),
-              ],
-            ),
-            FilledButton.tonalIcon(
-              onPressed: widget.isSyncing ? null : widget.onSync,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 36),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+    return SizedBox(
+      width: double.infinity,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 14,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _StatPill(
+                      label: 'stat_total'.tr,
+                      count: widget.totalCount,
+                      dotColor: colorScheme.primary,
+                    ),
+                    _StatPill(
+                      label: 'stat_synced'.tr,
+                      count: widget.syncedCount,
+                      dotColor: AppTheme.successColor,
+                    ),
+                    _StatPill(
+                      label: 'stat_pending'.tr,
+                      count: widget.pendingCount,
+                      dotColor: AppTheme.warningColor,
+                    ),
+                  ],
                 ),
               ),
-              icon: RotationTransition(
-                turns: _spinController,
-                child: const Icon(Icons.sync_rounded, size: 17),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                onPressed: widget.isSyncing ? null : widget.onSync,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: RotationTransition(
+                  turns: _spinController,
+                  child: const Icon(Icons.sync_rounded, size: 17),
+                ),
+                label: Text(
+                  widget.isSyncing ? 'syncing_label'.tr : 'sync_button'.tr,
+                ),
               ),
-              label: Text(
-                widget.isSyncing ? 'syncing_label'.tr : 'sync_button'.tr,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1221,14 +1230,19 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomPadding =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom +
+        16;
     final selectableCategories = widget.categories
         .where((c) => c.serverId != null)
         .toList();
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + bottomInset),
-      child: Form(
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1302,6 +1316,11 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'[0-9٠-٩.,٫]'),
+                      ),
+                    ],
                     textInputAction: TextInputAction.next,
                     validator: (value) {
                       final text = value?.trim() ?? '';
@@ -1327,6 +1346,11 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'[0-9٠-٩.,٫]'),
+                        ),
+                      ],
                       textInputAction: TextInputAction.next,
                       validator: (value) {
                         final text = value?.trim() ?? '';
@@ -1354,6 +1378,9 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
                   child: TextFormField(
                     controller: _stockController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩]')),
+                    ],
                     textInputAction: TextInputAction.next,
                     validator: (value) {
                       final parsed = _parseInt(value ?? '');
@@ -1374,6 +1401,9 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
                   child: TextFormField(
                     controller: _minAlertController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩]')),
+                    ],
                     textInputAction: TextInputAction.next,
                     validator: (value) {
                       final parsed = _parseInt(value ?? '');
@@ -1430,6 +1460,7 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

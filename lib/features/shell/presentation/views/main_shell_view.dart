@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../dashboard/presentation/views/dashboard_view.dart';
@@ -9,6 +10,42 @@ import '../controllers/main_shell_controller.dart';
 
 class MainShellView extends GetView<MainShellController> {
   const MainShellView({super.key});
+
+  Future<void> _confirmExitApp(BuildContext context) async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.exit_to_app_rounded, color: colorScheme.primary),
+            const SizedBox(width: 8),
+            Expanded(child: Text('exit_app_title'.tr)),
+          ],
+        ),
+        content: Text('exit_app_message'.tr),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('cancel'.tr),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(96, 42),
+            ),
+            child: Text('exit_app_button'.tr),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldExit == true) {
+      await SystemNavigator.pop();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,19 +105,26 @@ class MainShellView extends GetView<MainShellController> {
             ),
           ];
 
-    return Obx(() {
-      final index = controller.currentIndex.value.clamp(0, pages.length - 1);
-      return Scaffold(
-        body: IndexedStack(
-          index: index,
-          children: pages,
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: index,
-          onDestinationSelected: controller.changeTab,
-          destinations: destinations,
-        ),
-      );
-    });
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _confirmExitApp(context);
+      },
+      child: Obx(() {
+        final index = controller.currentIndex.value.clamp(0, pages.length - 1);
+        return Scaffold(
+          body: IndexedStack(
+            index: index,
+            children: pages,
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: index,
+            onDestinationSelected: controller.changeTab,
+            destinations: destinations,
+          ),
+        );
+      }),
+    );
   }
 }

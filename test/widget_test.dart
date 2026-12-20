@@ -17,6 +17,7 @@ import 'package:product_app/core/services/app_settings_service.dart';
 import 'package:product_app/core/services/notification_service.dart';
 import 'package:product_app/core/storage/token_storage_service.dart';
 import 'package:product_app/core/theme/app_theme.dart';
+import 'package:product_app/core/widgets/currency_dropdown_field.dart';
 import 'package:product_app/core/widgets/global_connection_banner.dart';
 import 'package:product_app/features/auth/data/models/auth_response_model.dart';
 import 'package:product_app/features/auth/data/repositories/auth_repository.dart';
@@ -28,6 +29,7 @@ import 'package:product_app/features/categories/data/datasources/hive_category_l
 import 'package:product_app/features/categories/data/models/category_model.dart';
 import 'package:product_app/features/categories/data/repositories/category_repository.dart';
 import 'package:product_app/features/categories/presentation/controllers/category_controller.dart';
+import 'package:product_app/features/categories/presentation/views/categories_view.dart';
 import 'package:product_app/features/dashboard/data/models/dashboard_summary_model.dart';
 import 'package:product_app/features/dashboard/data/repositories/dashboard_repository.dart';
 import 'package:product_app/features/dashboard/presentation/controllers/dashboard_controller.dart';
@@ -37,7 +39,9 @@ import 'package:product_app/features/invoices/data/datasources/invoice_local_sou
 import 'package:product_app/features/invoices/data/models/invoice_model.dart';
 import 'package:product_app/features/invoices/data/repositories/invoice_repository.dart';
 import 'package:product_app/features/invoices/presentation/controllers/invoice_controller.dart';
+import 'package:product_app/features/invoices/presentation/views/invoices_view.dart';
 import 'package:product_app/features/pos/presentation/controllers/pos_controller.dart';
+import 'package:product_app/features/pos/presentation/views/pos_view.dart';
 import 'package:product_app/features/products/data/datasources/hive_product_local_source.dart';
 import 'package:product_app/features/products/data/datasources/product_local_source.dart';
 import 'package:product_app/features/products/data/models/product_model.dart';
@@ -1099,5 +1103,300 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(
+      find.byWidgetPredicate((widget) => widget is PopScope),
+      findsOneWidget,
+    );
   });
+
+  testWidgets(
+    'CategoriesView dialog adds category and closes safely without dependents error',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final repo = CategoryRepository(
+        dioClient: dioClient,
+        localSource: _InMemoryCategoryLocalSource(),
+      );
+      Get.put<CategoryController>(
+        CategoryController(
+          repository: repo,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const CategoriesView()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('إضافة قسم'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField), 'مشروبات ساخنة');
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      expect(find.text('مشروبات ساخنة'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'InvoicesView empty state displays explanatory subtitle and ProductsView shows labeled Categories button',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final invoiceRepo = InvoiceRepository(
+        dioClient: dioClient,
+        localSource: _InMemoryInvoiceLocalSource(),
+      );
+      Get.put<InvoiceController>(
+        InvoiceController(
+          repository: invoiceRepo,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const InvoicesView()));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'ستظهر الفواتير هنا تلقائياً بعد إتمام أول عملية بيع من نقطة البيع.',
+        ),
+        findsOneWidget,
+      );
+
+      final productRepo = ProductRepository(
+        dioClient: dioClient,
+        localSource: _InMemoryProductLocalSource(),
+      );
+      Get.put<ProductController>(
+        ProductController(
+          productRepository: productRepo,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(
+        _wrapTestApp(home: const ProductsView(embedded: true)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('الأقسام'), findsOneWidget);
+    },
+  );
+
+  test(
+    'PosController prevents selling out-of-stock products and exceeding available stock',
+    () async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = _InMemoryProductLocalSource();
+      final outOfStockProduct = ProductModel(
+        localId: 'server_zero',
+        serverId: 10,
+        name: 'قهوة عربية',
+        price: 50,
+        costPrice: 30,
+        stockQuantity: 0,
+        minStockAlert: 5,
+        barcode: '000111',
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      final limitedStockProduct = ProductModel(
+        localId: 'server_two',
+        serverId: 11,
+        name: 'شاي أخضر',
+        price: 20,
+        costPrice: 10,
+        stockQuantity: 2,
+        minStockAlert: 5,
+        barcode: '000222',
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      await productLocal.upsertAll([outOfStockProduct, limitedStockProduct]);
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      final posController = PosController(
+        invoiceRepository: InvoiceRepository(
+          dioClient: dioClient,
+          localSource: _InMemoryInvoiceLocalSource(),
+        ),
+        productLocalSource: productLocal,
+        tokenStorage: storage,
+        network: network,
+      );
+
+      // 1) Block adding 0-stock product via button or barcode scan
+      expect(posController.addToCart(outOfStockProduct), isFalse);
+      expect(posController.addByBarcode('000111'), isFalse);
+      expect(posController.cartItems, isEmpty);
+
+      // 2) Allow adding up to stockQuantity (2), then block exceeding stock
+      expect(posController.addToCart(limitedStockProduct), isTrue);
+      expect(posController.totalItemsCount, 1);
+      expect(posController.incrementQuantity(limitedStockProduct.localId), isTrue);
+      expect(posController.totalItemsCount, 2);
+
+      // Exceeding via incrementQuantity or addToCart or barcode must be blocked
+      expect(
+        posController.incrementQuantity(limitedStockProduct.localId),
+        isFalse,
+      );
+      expect(posController.addToCart(limitedStockProduct), isFalse);
+      expect(posController.addByBarcode('000222'), isFalse);
+      expect(posController.totalItemsCount, 2);
+    },
+  );
+
+  testWidgets(
+    'PosView displays red Out of stock badge and disables add button for 0-stock product',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = _InMemoryProductLocalSource();
+      await productLocal.upsertAll([
+        ProductModel(
+          localId: 'server_zero',
+          serverId: 10,
+          name: 'سكر أبيض',
+          price: 15,
+          stockQuantity: 0,
+          minStockAlert: 5,
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime.now(),
+        ),
+        ProductModel(
+          localId: 'server_ok',
+          serverId: 11,
+          name: 'زيت طبخ',
+          price: 45,
+          stockQuantity: 4,
+          minStockAlert: 2,
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime.now(),
+        ),
+      ]);
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      Get.put<PosController>(
+        PosController(
+          invoiceRepository: InvoiceRepository(
+            dioClient: dioClient,
+            localSource: _InMemoryInvoiceLocalSource(),
+          ),
+          productLocalSource: productLocal,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const PosView()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('نفد المخزون'), findsOneWidget);
+
+      final addButtons = tester
+          .widgetList<IconButton>(
+            find.ancestor(
+              of: find.byIcon(Icons.add_rounded),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .toList();
+      expect(addButtons.length, 2);
+      expect(addButtons.where((btn) => btn.onPressed == null).length, 1);
+      expect(addButtons.where((btn) => btn.onPressed != null).length, 1);
+    },
+  );
+
+  testWidgets(
+    'CurrencyDropdownField displays flagged currencies and preserves initial value',
+    (WidgetTester tester) async {
+      String selected = 'ر.س';
+      await tester.pumpWidget(
+        _wrapTestApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: CurrencyDropdownField(
+                selectedSymbol: selected,
+                onChanged: (val) => selected = val,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('🇸🇦'), findsOneWidget);
+      expect(find.textContaining('ريال سعودي'), findsOneWidget);
+    },
+  );
 }

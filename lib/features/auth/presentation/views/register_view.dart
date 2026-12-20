@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/routes/app_routes.dart';
+import '../../../../core/widgets/currency_dropdown_field.dart';
 import '../controllers/auth_controller.dart';
 
 class RegisterView extends GetView<AuthController> {
@@ -94,37 +95,11 @@ class RegisterView extends GetView<AuthController> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            Text(
-                              'currency_label'.tr,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
                             Obx(
-                              () => Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: AuthController.availableCurrencies
-                                    .map((currency) {
-                                      final isSelected =
-                                          controller.selectedCurrency.value ==
-                                          currency;
-                                      return ChoiceChip(
-                                        label: Text(
-                                          currency,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        selected: isSelected,
-                                        onSelected: (_) =>
-                                            controller.selectCurrency(currency),
-                                      );
-                                    })
-                                    .toList(),
+                              () => CurrencyDropdownField(
+                                selectedSymbol:
+                                    controller.selectedCurrency.value,
+                                onChanged: controller.selectCurrency,
                               ),
                             ),
                             const SizedBox(height: 16),

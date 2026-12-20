@@ -123,26 +123,55 @@ class PosController extends GetxController {
     paymentMethod.value = method;
   }
 
-  void addToCart(ProductModel product) {
+  bool addToCart(ProductModel product) {
+    if (product.stockQuantity <= 0) {
+      _showError('out_of_stock_error'.tr);
+      return false;
+    }
+
     final index = cartItems.indexWhere(
       (item) => item.product.localId == product.localId,
     );
     if (index != -1) {
+      final currentQty = cartItems[index].quantity;
+      if (currentQty >= product.stockQuantity) {
+        _showError(
+          'max_stock_reached_error'.trParams({
+            'qty': '${product.stockQuantity}',
+          }),
+        );
+        return false;
+      }
       cartItems[index] = cartItems[index].copyWith(
-        quantity: cartItems[index].quantity + 1,
+        quantity: currentQty + 1,
       );
     } else {
       cartItems.add(PosCartItem(product: product, quantity: 1));
     }
     HapticFeedback.lightImpact();
+    return true;
   }
 
-  void incrementQuantity(String localId) {
+  bool incrementQuantity(String localId) {
     final index = cartItems.indexWhere((e) => e.product.localId == localId);
-    if (index == -1) return;
-    cartItems[index] = cartItems[index].copyWith(
-      quantity: cartItems[index].quantity + 1,
+    if (index == -1) return false;
+    final current = cartItems[index];
+    if (current.product.stockQuantity <= 0) {
+      _showError('out_of_stock_error'.tr);
+      return false;
+    }
+    if (current.quantity >= current.product.stockQuantity) {
+      _showError(
+        'max_stock_reached_error'.trParams({
+          'qty': '${current.product.stockQuantity}',
+        }),
+      );
+      return false;
+    }
+    cartItems[index] = current.copyWith(
+      quantity: current.quantity + 1,
     );
+    return true;
   }
 
   void decrementQuantity(String localId) {
@@ -176,8 +205,7 @@ class PosController extends GetxController {
     final products = Get.find<ProductController>().products;
     for (final product in products) {
       if (product.barcode?.trim().toLowerCase() == cleaned) {
-        addToCart(product);
-        return true;
+        return addToCart(product);
       }
     }
     _showError('barcode_product_not_found'.tr);
@@ -186,6 +214,21 @@ class PosController extends GetxController {
 
   Future<InvoiceCreateResult?> checkout() async {
     if (cartItems.isEmpty || isCheckingOut.value) return null;
+
+    for (final item in cartItems) {
+      if (item.product.stockQuantity <= 0) {
+        _showError('out_of_stock_error'.tr);
+        return null;
+      }
+      if (item.quantity > item.product.stockQuantity) {
+        _showError(
+          'max_stock_reached_error'.trParams({
+            'qty': '${item.product.stockQuantity}',
+          }),
+        );
+        return null;
+      }
+    }
 
     final isCredit = paymentMethod.value == 'Credit' && canSellOnCredit;
     if (isCredit && customerNameController.text.trim().isEmpty) {
@@ -273,6 +316,7 @@ class PosController extends GetxController {
   }
 
   void _showError(String message) {
+    if (Get.testMode && Get.overlayContext == null) return;
     Get.snackbar(
       'warning_title'.tr,
       message,

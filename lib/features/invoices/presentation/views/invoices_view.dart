@@ -97,18 +97,20 @@ class InvoicesView extends GetView<InvoiceController> {
               ),
             ),
 
-            // Date Filter Row
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-              child: Row(
+            // Date Filter Row (with Custom Range DateRangePicker)
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
                 children: [
                   _DateChip(
                     label: 'date_all'.tr,
                     selected:
                         controller.selectedDateFilter.value ==
                         InvoiceDateFilter.all,
-                    onTap: () => controller.selectedDateFilter.value =
-                        InvoiceDateFilter.all,
+                    onTap: () =>
+                        controller.selectDateFilter(InvoiceDateFilter.all),
                   ),
                   const SizedBox(width: 8),
                   _DateChip(
@@ -116,8 +118,8 @@ class InvoicesView extends GetView<InvoiceController> {
                     selected:
                         controller.selectedDateFilter.value ==
                         InvoiceDateFilter.today,
-                    onTap: () => controller.selectedDateFilter.value =
-                        InvoiceDateFilter.today,
+                    onTap: () =>
+                        controller.selectDateFilter(InvoiceDateFilter.today),
                   ),
                   const SizedBox(width: 8),
                   _DateChip(
@@ -125,8 +127,20 @@ class InvoicesView extends GetView<InvoiceController> {
                     selected:
                         controller.selectedDateFilter.value ==
                         InvoiceDateFilter.last7Days,
-                    onTap: () => controller.selectedDateFilter.value =
-                        InvoiceDateFilter.last7Days,
+                    onTap: () => controller.selectDateFilter(
+                      InvoiceDateFilter.last7Days,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _DateChip(
+                    icon: Icons.date_range_rounded,
+                    label: controller.customDateRange.value != null
+                        ? _fmtRange(controller.customDateRange.value!)
+                        : 'custom_date_range'.tr,
+                    selected:
+                        controller.selectedDateFilter.value ==
+                        InvoiceDateFilter.custom,
+                    onTap: () => _pickCustomRange(context),
                   ),
                 ],
               ),
@@ -157,6 +171,21 @@ class InvoicesView extends GetView<InvoiceController> {
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                     color: colorScheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 32,
+                                  ),
+                                  child: Text(
+                                    'no_invoices_subtitle'.tr,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.5,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -196,6 +225,24 @@ class InvoicesView extends GetView<InvoiceController> {
         );
       }),
     );
+  }
+
+  String _fmtRange(DateTimeRange range) {
+    return '${range.start.day}/${range.start.month} - ${range.end.day}/${range.end.month}';
+  }
+
+  Future<void> _pickCustomRange(BuildContext context) async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: controller.customDateRange.value,
+      helpText: 'select_date_range_help'.tr,
+    );
+    if (picked != null) {
+      await controller.applyCustomDateRange(picked);
+    }
   }
 
   Future<void> _confirmMarkPaid(
@@ -244,10 +291,16 @@ class InvoicesView extends GetView<InvoiceController> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: SingleChildScrollView(
-          child: Column(
+      builder: (sheetContext) {
+        final bottomPadding =
+            MediaQuery.viewInsetsOf(sheetContext).bottom +
+            MediaQuery.paddingOf(sheetContext).bottom +
+            16;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -365,7 +418,8 @@ class InvoicesView extends GetView<InvoiceController> {
             ],
           ),
         ),
-      ),
+      );
+      },
     );
   }
 }
@@ -399,15 +453,18 @@ class _DateChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.icon,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     return FilterChip(
+      avatar: icon != null ? Icon(icon, size: 15) : null,
       label: Text(label, style: const TextStyle(fontSize: 12)),
       selected: selected,
       onSelected: (_) => onTap(),

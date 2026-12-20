@@ -8,9 +8,19 @@ class ExpenseRepository {
 
   final DioClient _dioClient;
 
-  Future<List<ExpenseModel>> getExpenses() async {
+  Future<List<ExpenseModel>> getExpenses({
+    DateTime? from,
+    DateTime? to,
+  }) async {
     try {
-      final response = await _dioClient.dio.get(ApiConfig.expensesEndpoint);
+      final queryParams = <String, dynamic>{};
+      if (from != null) queryParams['from'] = from.toIso8601String();
+      if (to != null) queryParams['to'] = to.toIso8601String();
+
+      final response = await _dioClient.dio.get(
+        ApiConfig.expensesEndpoint,
+        queryParameters: queryParams.isEmpty ? null : queryParams,
+      );
       final data = response.data;
       if (data is List) {
         return data
