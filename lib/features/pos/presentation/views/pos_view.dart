@@ -3,6 +3,8 @@ import 'package:get/get.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/barcode_scanner_view.dart';
+import '../../../customers/data/models/customer_model.dart';
+import '../../../customers/presentation/views/customers_view.dart';
 import '../controllers/pos_controller.dart';
 import 'receipt_view.dart';
 
@@ -428,8 +430,89 @@ class PosView extends GetView<PosController> {
                   if (controller.paymentMethod.value == 'Credit' &&
                       controller.canSellOnCredit) ...[
                     const SizedBox(height: 12),
+                    if (controller.isOnline) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _openCustomerPickerDialog(sheetContext),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              icon: controller.isLoadingCustomers.value
+                                  ? const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.contacts_outlined,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                controller.selectedCustomer.value != null
+                                    ? controller.selectedCustomer.value!.name
+                                    : 'pick_customer_button'.tr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                            tooltip: 'add_customer'.tr,
+                            onPressed: () =>
+                                _openQuickAddCustomerSheet(sheetContext),
+                            icon: const Icon(Icons.person_add_alt_1_rounded),
+                          ),
+                        ],
+                      ),
+                      if (controller.selectedCustomer.value != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 15,
+                                color: AppTheme.successColor,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'linked_customer_hint'.trParams({
+                                    'name':
+                                        controller.selectedCustomer.value!.name,
+                                  }),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.successColor,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    controller.selectCustomer(null),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                child: Text('cancel'.tr),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
                     TextField(
                       controller: controller.customerNameController,
+                      onChanged: controller.onCustomerNameTyped,
                       decoration: InputDecoration(
                         labelText: 'customer_name_label'.tr,
                         hintText: 'customer_name_hint'.tr,
@@ -499,6 +582,183 @@ class PosView extends GetView<PosController> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _openQuickAddCustomerSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => CustomerFormBottomSheet(
+        onSubmit: ({required name, phone, notes}) =>
+            controller.quickCreateCustomer(
+              name: name,
+              phone: phone,
+              notes: notes,
+            ),
+        isSubmittingObs: controller.isCreatingCustomer,
+      ),
+    );
+  }
+
+  Future<void> _openCustomerPickerDialog(BuildContext context) async {
+    if (controller.customers.isEmpty) {
+      await controller.loadCustomersForPicker();
+    }
+    if (!context.mounted) return;
+    final picked = await showModalBottomSheet<CustomerModel>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _QuickCustomerPickerSheet(
+        customers: controller.customers.toList(),
+        currency: controller.currency,
+      ),
+    );
+    if (picked != null) {
+      controller.selectCustomer(picked);
+    }
+  }
+}
+
+class _QuickCustomerPickerSheet extends StatefulWidget {
+  const _QuickCustomerPickerSheet({
+    required this.customers,
+    required this.currency,
+  });
+
+  final List<CustomerModel> customers;
+  final String currency;
+
+  @override
+  State<_QuickCustomerPickerSheet> createState() =>
+      _QuickCustomerPickerSheetState();
+}
+
+class _QuickCustomerPickerSheetState extends State<_QuickCustomerPickerSheet> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  String _fmt(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(2);
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bottomPadding =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom +
+        16;
+
+    final filtered = widget.customers.where((c) {
+      if (_query.trim().isEmpty) return true;
+      final q = _query.trim().toLowerCase();
+      return c.name.toLowerCase().contains(q) ||
+          (c.phone?.toLowerCase().contains(q) ?? false);
+    }).toList();
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'pick_customer_button'.tr,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _searchCtrl,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: 'search_customers_hint'.tr,
+                prefixIcon: const Icon(Icons.search_rounded),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (filtered.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Text(
+                  'no_customers_title'.tr,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colorScheme.onSurfaceVariant),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final customer = filtered[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: colorScheme.primary.withValues(
+                          alpha: 0.12,
+                        ),
+                        child: Icon(
+                          Icons.person_outline_rounded,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      title: Text(
+                        customer.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle:
+                          customer.phone != null && customer.phone!.isNotEmpty
+                          ? Text(
+                              customer.phone!,
+                              textDirection: TextDirection.ltr,
+                            )
+                          : null,
+                      trailing: customer.hasDebt
+                          ? Text(
+                              '${_fmt(customer.remainingDebt)} ${widget.currency}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.errorColor,
+                              ),
+                            )
+                          : null,
+                      onTap: () => Navigator.of(context).pop(customer),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

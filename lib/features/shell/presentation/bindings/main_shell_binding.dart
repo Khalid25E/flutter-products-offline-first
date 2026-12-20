@@ -4,7 +4,9 @@ import '../../../../core/network/dio_client.dart';
 import '../../../../core/network/network_service.dart';
 import '../../../../core/services/app_settings_service.dart';
 import '../../../../core/storage/token_storage_service.dart';
+import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../categories/presentation/bindings/category_binding.dart';
+import '../../../customers/data/repositories/customer_repository.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../../../invoices/data/datasources/invoice_local_source.dart';
@@ -59,6 +61,12 @@ class MainShellBinding extends Bindings {
       );
     }
 
+    if (!Get.isRegistered<CustomerRepository>()) {
+      Get.lazyPut<CustomerRepository>(
+        () => CustomerRepository(dioClient: Get.find<DioClient>()),
+      );
+    }
+
     if (!Get.isRegistered<PosController>()) {
       Get.lazyPut<PosController>(
         () => PosController(
@@ -66,6 +74,7 @@ class MainShellBinding extends Bindings {
           productLocalSource: Get.find<ProductLocalSource>(),
           tokenStorage: Get.find<TokenStorageService>(),
           network: Get.find<NetworkService>(),
+          customerRepository: Get.find<CustomerRepository>(),
         ),
       );
     }
@@ -89,12 +98,23 @@ class MainShellBinding extends Bindings {
       );
     }
 
+    if (!Get.isRegistered<AuthRepository>()) {
+      Get.lazyPut<AuthRepository>(
+        () => AuthRepository(
+          dioClient: Get.find<DioClient>(),
+          tokenStorage: Get.find<TokenStorageService>(),
+        ),
+      );
+    }
+
     if (!Get.isRegistered<MainShellController>()) {
       Get.lazyPut<MainShellController>(
         () => MainShellController(
           tokenStorage: Get.find<TokenStorageService>(),
           settings: Get.find<AppSettingsService>(),
           productRepository: Get.find<ProductRepository>(),
+          authRepository: Get.find<AuthRepository>(),
+          network: Get.find<NetworkService>(),
         ),
       );
     }

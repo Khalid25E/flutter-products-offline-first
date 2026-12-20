@@ -249,6 +249,9 @@ class InvoicesView extends GetView<InvoiceController> {
     BuildContext context,
     InvoiceModel invoice,
   ) async {
+    final settleAmount = invoice.remainingAmount > 0
+        ? invoice.remainingAmount
+        : invoice.total;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -256,7 +259,7 @@ class InvoicesView extends GetView<InvoiceController> {
         content: Text(
           'mark_paid_confirm'.trParams({
             'number': invoice.displayNumber,
-            'amount': '${_fmt(invoice.total)} ${controller.currency}',
+            'amount': '${_fmt(settleAmount)} ${controller.currency}',
           }),
         ),
         actions: [
@@ -357,9 +360,27 @@ class InvoicesView extends GetView<InvoiceController> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: Text(
-                          '${item.productName} × ${item.quantity}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${item.productName} × ${item.quantity}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (item.returnedQuantity > 0)
+                              Text(
+                                'returned_qty_hint'.trParams({
+                                  'count': '${item.returnedQuantity}',
+                                }),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.warningColor,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       Text(
@@ -385,6 +406,26 @@ class InvoicesView extends GetView<InvoiceController> {
                 value: '${_fmt(invoice.total)} ${controller.currency}',
                 isBold: true,
               ),
+              if (invoice.returnedAmount > 0)
+                _DetailRow(
+                  label: 'returned_amount_label'.tr,
+                  value:
+                      '- ${_fmt(invoice.returnedAmount)} ${controller.currency}',
+                  valueColor: AppTheme.errorColor,
+                ),
+              if (invoice.isCredit && !invoice.isPaid) ...[
+                _DetailRow(
+                  label: 'customer_total_paid_label'.tr,
+                  value: '${_fmt(invoice.paidAmount)} ${controller.currency}',
+                  valueColor: AppTheme.successColor,
+                ),
+                _DetailRow(
+                  label: 'customer_remaining_label'.tr,
+                  value:
+                      '${_fmt(invoice.remainingAmount)} ${controller.currency}',
+                  valueColor: AppTheme.errorColor,
+                ),
+              ],
               if (controller.canViewCostAndProfit &&
                   invoice.totalProfit != null)
                 _DetailRow(
@@ -407,6 +448,24 @@ class InvoicesView extends GetView<InvoiceController> {
                 ),
                 const SizedBox(height: 10),
               ],
+              if (controller.isOwner && invoice.canReturnItems) ...[
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    if (context.mounted) {
+                      await _openReturnItemsSheet(context, invoice);
+                    }
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.warningColor,
+                    side: const BorderSide(color: AppTheme.warningColor),
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  icon: const Icon(Icons.assignment_return_outlined),
+                  label: Text('return_items_button'.tr),
+                ),
+                const SizedBox(height: 10),
+              ],
               OutlinedButton.icon(
                 onPressed: () => controller.shareInvoicePdf(invoice),
                 style: OutlinedButton.styleFrom(
@@ -420,6 +479,27 @@ class InvoicesView extends GetView<InvoiceController> {
         ),
       );
       },
+    );
+  }
+
+  Future<void> _openReturnItemsSheet(
+    BuildContext context,
+    InvoiceModel invoice,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _ReturnItemsBottomSheet(
+        invoice: invoice,
+        currency: controller.currency,
+        isSubmittingObs: controller.isUpdating,
+        onSubmit: ({required itemQuantities, reason}) => controller.returnItems(
+          invoice: invoice,
+          itemQuantities: itemQuantities,
+          reason: reason,
+        ),
+      ),
     );
   }
 }
@@ -495,6 +575,10 @@ class _InvoiceCard extends StatelessWidget {
   final bool canMarkPaid;
   final VoidCallback onTap;
   final VoidCallback onMarkPaid;
+
+  String _fmtNum(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(2);
 
   @override
   Widget build(BuildContext context) {
@@ -589,6 +673,22 @@ class _InvoiceCard extends StatelessWidget {
                         ? AppTheme.warningColor
                         : AppTheme.successColor,
                   ),
+                  if (invoice.isPartiallyReturned)
+                    _StatusTag(
+                      label: 'return_status_partial'.tr,
+                      color: AppTheme.warningColor,
+                    ),
+                  if (invoice.isFullyReturned)
+                    _StatusTag(
+                      label: 'return_status_full'.tr,
+                      color: AppTheme.errorColor,
+                    ),
+                  if (invoice.hasPartialPayment)
+                    _StatusTag(
+                      label:
+                          '${'invoice_paid_remaining_label'.trParams({'paid': _fmtNum(invoice.paidAmount), 'remaining': _fmtNum(invoice.remainingAmount)})} $currency',
+                      color: AppTheme.warningColor,
+                    ),
                   if (showProfit && formattedProfit != null)
                     _StatusTag(
                       label:
@@ -688,6 +788,241 @@ class _DetailRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ReturnItemsBottomSheet extends StatefulWidget {
+  const _ReturnItemsBottomSheet({
+    required this.invoice,
+    required this.currency,
+    required this.isSubmittingObs,
+    required this.onSubmit,
+  });
+
+  final InvoiceModel invoice;
+  final String currency;
+  final RxBool isSubmittingObs;
+  final Future<bool> Function({
+    required Map<int, int> itemQuantities,
+    String? reason,
+  })
+  onSubmit;
+
+  @override
+  State<_ReturnItemsBottomSheet> createState() =>
+      _ReturnItemsBottomSheetState();
+}
+
+class _ReturnItemsBottomSheetState extends State<_ReturnItemsBottomSheet> {
+  final _reasonCtrl = TextEditingController();
+  late final Map<int, int> _selectedQty;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedQty = {};
+    for (final item in widget.invoice.items) {
+      if (item.id != null && item.returnableQuantity > 0) {
+        _selectedQty[item.id!] = 0;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  String _fmt(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(2);
+
+  double get _estimatedRefund {
+    var sum = 0.0;
+    for (final item in widget.invoice.items) {
+      final qty = _selectedQty[item.id] ?? 0;
+      if (qty > 0) {
+        sum += qty * item.unitPrice;
+      }
+    }
+    return sum;
+  }
+
+  bool get _hasAnySelected => _selectedQty.values.any((q) => q > 0);
+
+  Future<void> _submit() async {
+    if (!_hasAnySelected) return;
+    final ok = await widget.onSubmit(
+      itemQuantities: Map<int, int>.from(_selectedQty),
+      reason: _reasonCtrl.text.trim(),
+    );
+    if (ok && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bottomPadding =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom +
+        16;
+    final returnableItems = widget.invoice.items
+        .where((i) => i.id != null && i.returnableQuantity > 0)
+        .toList();
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'return_items_title'.tr,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${'invoice_label'.tr} ${widget.invoice.displayNumber}',
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            ...returnableItems.map((item) {
+              final id = item.id!;
+              final maxQty = item.returnableQuantity;
+              final currentQty = _selectedQty[id] ?? 0;
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.productName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                '${'returnable_max_hint'.trParams({'max': '$maxQty'})} • ${_fmt(item.unitPrice)} ${widget.currency}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: currentQty <= 0
+                              ? null
+                              : () =>
+                                    setState(() => _selectedQty[id] = currentQty - 1),
+                          icon: const Icon(Icons.remove_circle_outline_rounded),
+                        ),
+                        Text(
+                          '$currentQty',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: currentQty >= maxQty
+                              ? null
+                              : () =>
+                                    setState(() => _selectedQty[id] = currentQty + 1),
+                          icon: const Icon(Icons.add_circle_outline_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _reasonCtrl,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: 'return_reason_optional_label'.tr,
+                hintText: 'return_reason_hint'.tr,
+                prefixIcon: const Icon(Icons.notes_rounded),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'return_estimated_refund_label'.tr,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  '${_fmt(_estimatedRefund)} ${widget.currency}',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.errorColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Obx(
+              () => FilledButton.icon(
+                onPressed: (!_hasAnySelected || widget.isSubmittingObs.value)
+                    ? null
+                    : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.warningColor,
+                  foregroundColor: Colors.white,
+                ),
+                icon: widget.isSubmittingObs.value
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.assignment_return_outlined),
+                label: Text('confirm_return_button'.tr),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

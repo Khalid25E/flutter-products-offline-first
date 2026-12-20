@@ -24,6 +24,9 @@ class ApiFailure implements Exception {
   bool get isEmailNotVerified =>
       errorCode?.toUpperCase() == 'EMAIL_NOT_VERIFIED';
 
+  bool get isAccountDisabled =>
+      errorCode?.toUpperCase() == 'ACCOUNT_DISABLED';
+
   @override
   String toString() => message;
 }
@@ -112,9 +115,17 @@ class ApiErrorHandler {
     }
 
     if (statusCode == 403) {
+      if (detectedCode?.toUpperCase() == 'ACCOUNT_DISABLED') {
+        return ApiFailure(
+          message: _msg('account_disabled_error'),
+          statusCode: statusCode,
+          errorCode: 'ACCOUNT_DISABLED',
+        );
+      }
       return ApiFailure(
         message: _msg('err_forbidden'),
         statusCode: statusCode,
+        errorCode: detectedCode,
       );
     }
 

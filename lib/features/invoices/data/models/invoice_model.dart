@@ -4,28 +4,36 @@ import '../../../products/data/models/sync_status.dart';
 
 class InvoiceItemModel {
   const InvoiceItemModel({
+    this.id,
     this.productId,
     required this.productName,
     required this.quantity,
+    this.returnedQuantity = 0,
     required this.unitPrice,
     this.unitCostPrice,
     double? lineTotal,
   }) : lineTotal = lineTotal ?? (quantity * unitPrice);
 
+  final int? id;
   final int? productId;
   final String productName;
   final int quantity;
+  final int returnedQuantity;
   final double unitPrice;
   final double? unitCostPrice;
   final double lineTotal;
+
+  int get returnableQuantity => (quantity - returnedQuantity).clamp(0, quantity);
 
   factory InvoiceItemModel.fromJson(Map<String, dynamic> json) {
     final qty = (json['quantity'] as num?)?.toInt() ?? 1;
     final price = (json['unitPrice'] as num?)?.toDouble() ?? 0.0;
     return InvoiceItemModel(
+      id: (json['id'] as num?)?.toInt(),
       productId: (json['productId'] as num?)?.toInt(),
       productName: json['productName']?.toString() ?? '',
       quantity: qty,
+      returnedQuantity: (json['returnedQuantity'] as num?)?.toInt() ?? 0,
       unitPrice: price,
       unitCostPrice: (json['unitCostPrice'] as num?)?.toDouble(),
       lineTotal: (json['lineTotal'] as num?)?.toDouble() ?? (qty * price),
@@ -40,9 +48,11 @@ class InvoiceItemModel {
   };
 
   Map<String, dynamic> toMap() => {
+    'id': id,
     'productId': productId,
     'productName': productName,
     'quantity': quantity,
+    'returnedQuantity': returnedQuantity,
     'unitPrice': unitPrice,
     'unitCostPrice': unitCostPrice,
     'lineTotal': lineTotal,
@@ -50,7 +60,7 @@ class InvoiceItemModel {
 }
 
 class InvoiceModel {
-  const InvoiceModel({
+  InvoiceModel({
     required this.localId,
     this.serverId,
     required this.clientInvoiceId,
@@ -61,14 +71,30 @@ class InvoiceModel {
     required this.total,
     this.totalProfit,
     required this.paymentMethod,
+    this.customerId,
     this.customerName,
+    double? paidAmount,
+    this.returnedAmount = 0.0,
+    double? remainingAmount,
+    String? returnStatus,
     required this.isPaid,
     this.paidAt,
     required this.items,
     this.syncStatus = SyncStatus.synced,
     required this.createdAt,
     required this.updatedAt,
-  });
+  }) : paidAmount = paidAmount ?? (isPaid ? total : 0.0),
+       remainingAmount =
+           remainingAmount ??
+           (isPaid
+               ? 0.0
+               : (total - (paidAmount ?? 0.0) - returnedAmount).clamp(
+                   0.0,
+                   double.infinity,
+                 )),
+       returnStatus = (returnStatus != null && returnStatus.trim().isNotEmpty)
+           ? returnStatus.trim()
+           : 'None';
 
   final String localId;
   final int? serverId;
@@ -80,7 +106,12 @@ class InvoiceModel {
   final double total;
   final double? totalProfit;
   final String paymentMethod; // 'Cash' or 'Credit'
+  final int? customerId;
   final String? customerName;
+  final double paidAmount;
+  final double returnedAmount;
+  final double remainingAmount;
+  final String returnStatus; // 'None' | 'Partial' | 'Full'
   final bool isPaid;
   final DateTime? paidAt;
   final List<InvoiceItemModel> items;
@@ -89,6 +120,19 @@ class InvoiceModel {
   final DateTime updatedAt;
 
   bool get isCredit => paymentMethod.toLowerCase() == 'credit';
+
+  bool get isPartiallyReturned => returnStatus.toLowerCase() == 'partial';
+
+  bool get isFullyReturned => returnStatus.toLowerCase() == 'full';
+
+  bool get hasPartialPayment =>
+      isCredit && !isPaid && paidAmount > 0 && remainingAmount > 0;
+
+  bool get canReturnItems =>
+      serverId != null &&
+      syncStatus == SyncStatus.synced &&
+      !isFullyReturned &&
+      items.any((item) => item.id != null && item.returnableQuantity > 0);
 
   String get displayNumber =>
       (invoiceNumber != null && invoiceNumber!.trim().isNotEmpty)
@@ -101,6 +145,7 @@ class InvoiceModel {
     required List<InvoiceItemModel> items,
     required double discount,
     required String paymentMethod,
+    int? customerId,
     String? customerName,
     String? cashierName,
     String? clientInvoiceId,
@@ -130,9 +175,14 @@ class InvoiceModel {
       total: total,
       totalProfit: total - costTotal,
       paymentMethod: isCreditPayment ? 'Credit' : 'Cash',
+      customerId: isCreditPayment ? customerId : null,
       customerName: (trimmedCustomer != null && trimmedCustomer.isNotEmpty)
           ? trimmedCustomer
           : null,
+      paidAmount: isCreditPayment ? 0.0 : total,
+      returnedAmount: 0.0,
+      remainingAmount: isCreditPayment ? total : 0.0,
+      returnStatus: 'None',
       isPaid: !isCreditPayment,
       paidAt: isCreditPayment ? null : timestamp,
       items: items,
@@ -158,6 +208,11 @@ class InvoiceModel {
         DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
         DateTime.now();
     final clientId = json['clientInvoiceId']?.toString().trim();
+    final total = (json['total'] as num?)?.toDouble() ?? 0.0;
+    final isPaid = json['isPaid'] == true;
+    final paidAmount = (json['paidAmount'] as num?)?.toDouble();
+    final returnedAmount = (json['returnedAmount'] as num?)?.toDouble() ?? 0.0;
+    final remainingAmount = (json['remainingAmount'] as num?)?.toDouble();
 
     return InvoiceModel(
       localId: serverLocalId(id),
@@ -169,11 +224,16 @@ class InvoiceModel {
       cashierName: json['cashierName']?.toString(),
       subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0.0,
       discount: (json['discount'] as num?)?.toDouble() ?? 0.0,
-      total: (json['total'] as num?)?.toDouble() ?? 0.0,
+      total: total,
       totalProfit: (json['totalProfit'] as num?)?.toDouble(),
       paymentMethod: json['paymentMethod']?.toString() ?? 'Cash',
+      customerId: (json['customerId'] as num?)?.toInt(),
       customerName: json['customerName']?.toString(),
-      isPaid: json['isPaid'] == true,
+      paidAmount: paidAmount,
+      returnedAmount: returnedAmount,
+      remainingAmount: remainingAmount,
+      returnStatus: json['returnStatus']?.toString(),
+      isPaid: isPaid,
       paidAt: DateTime.tryParse(json['paidAt']?.toString() ?? ''),
       items: parsedItems,
       syncStatus: SyncStatus.synced,
@@ -186,12 +246,23 @@ class InvoiceModel {
     'clientInvoiceId': clientInvoiceId,
     'discount': discount,
     'paymentMethod': paymentMethod,
+    if (customerId != null) 'customerId': customerId,
     'customerName': customerName,
     'items': items.map((e) => e.toServerCreateJson()).toList(),
   };
 
-  String get itemsEncodedJson =>
-      jsonEncode(items.map((e) => e.toMap()).toList());
+  /// Encodes items along with extended invoice metadata so existing local tables
+  /// persist partial payment & return fields without altering schema version.
+  String get itemsEncodedJson => jsonEncode({
+    'items': items.map((e) => e.toMap()).toList(),
+    'meta': {
+      'customerId': customerId,
+      'paidAmount': paidAmount,
+      'returnedAmount': returnedAmount,
+      'remainingAmount': remainingAmount,
+      'returnStatus': returnStatus,
+    },
+  });
 
   static List<InvoiceItemModel> decodeItemsJson(String raw) {
     try {
@@ -204,10 +275,30 @@ class InvoiceModel {
             )
             .toList();
       }
+      if (decoded is Map && decoded['items'] is List) {
+        return (decoded['items'] as List)
+            .whereType<Map>()
+            .map(
+              (e) => InvoiceItemModel.fromJson(Map<String, dynamic>.from(e)),
+            )
+            .toList();
+      }
     } catch (_) {
       // Ignore malformed JSON cleanly.
     }
     return const [];
+  }
+
+  static Map<String, dynamic> decodeMetaJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['meta'] is Map) {
+        return Map<String, dynamic>.from(decoded['meta'] as Map);
+      }
+    } catch (_) {
+      // Legacy list-only itemsJson has no meta envelope.
+    }
+    return const {};
   }
 
   Map<String, dynamic> toLocalMap() => {
@@ -221,7 +312,12 @@ class InvoiceModel {
     'total': total,
     'totalProfit': totalProfit,
     'paymentMethod': paymentMethod,
+    'customerId': customerId,
     'customerName': customerName,
+    'paidAmount': paidAmount,
+    'returnedAmount': returnedAmount,
+    'remainingAmount': remainingAmount,
+    'returnStatus': returnStatus,
     'isPaid': isPaid,
     'paidAt': paidAt?.toIso8601String(),
     'itemsJson': itemsEncodedJson,
@@ -232,6 +328,7 @@ class InvoiceModel {
 
   factory InvoiceModel.fromLocalMap(Map<String, dynamic> map) {
     final rawItemsJson = map['itemsJson']?.toString() ?? '[]';
+    final meta = decodeMetaJson(rawItemsJson);
     return InvoiceModel(
       localId: map['localId']?.toString() ?? '',
       serverId: (map['serverId'] as num?)?.toInt(),
@@ -243,7 +340,22 @@ class InvoiceModel {
       total: (map['total'] as num?)?.toDouble() ?? 0.0,
       totalProfit: (map['totalProfit'] as num?)?.toDouble(),
       paymentMethod: map['paymentMethod']?.toString() ?? 'Cash',
+      customerId:
+          (map['customerId'] as num?)?.toInt() ??
+          (meta['customerId'] as num?)?.toInt(),
       customerName: map['customerName']?.toString(),
+      paidAmount:
+          (map['paidAmount'] as num?)?.toDouble() ??
+          (meta['paidAmount'] as num?)?.toDouble(),
+      returnedAmount:
+          (map['returnedAmount'] as num?)?.toDouble() ??
+          (meta['returnedAmount'] as num?)?.toDouble() ??
+          0.0,
+      remainingAmount:
+          (map['remainingAmount'] as num?)?.toDouble() ??
+          (meta['remainingAmount'] as num?)?.toDouble(),
+      returnStatus:
+          map['returnStatus']?.toString() ?? meta['returnStatus']?.toString(),
       isPaid: map['isPaid'] == true,
       paidAt: DateTime.tryParse(map['paidAt']?.toString() ?? ''),
       items: decodeItemsJson(rawItemsJson),
@@ -261,8 +373,14 @@ class InvoiceModel {
     String? localId,
     int? serverId,
     String? invoiceNumber,
+    int? customerId,
+    double? paidAmount,
+    double? returnedAmount,
+    double? remainingAmount,
+    String? returnStatus,
     bool? isPaid,
     DateTime? paidAt,
+    List<InvoiceItemModel>? items,
     SyncStatus? syncStatus,
     DateTime? updatedAt,
   }) {
@@ -277,10 +395,15 @@ class InvoiceModel {
       total: total,
       totalProfit: totalProfit,
       paymentMethod: paymentMethod,
+      customerId: customerId ?? this.customerId,
       customerName: customerName,
+      paidAmount: paidAmount ?? this.paidAmount,
+      returnedAmount: returnedAmount ?? this.returnedAmount,
+      remainingAmount: remainingAmount ?? this.remainingAmount,
+      returnStatus: returnStatus ?? this.returnStatus,
       isPaid: isPaid ?? this.isPaid,
       paidAt: paidAt ?? this.paidAt,
-      items: items,
+      items: items ?? this.items,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

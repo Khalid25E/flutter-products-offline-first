@@ -172,6 +172,55 @@ class AuthRepository {
     }
   }
 
+  Future<void> refreshCurrentUser() async {
+    try {
+      final response = await _dioClient.dio.get(ApiConfig.authMeEndpoint);
+      final data = response.data;
+      if (data is! Map) return;
+      final map = Map<String, dynamic>.from(data);
+
+      final storeMap = map['store'] is Map
+          ? Map<String, dynamic>.from(map['store'] as Map)
+          : null;
+      final role = map['role']?.toString().trim();
+      final fullName = map['fullName']?.toString().trim();
+      final storeId =
+          (map['storeId'] as num?)?.toInt() ??
+          (storeMap?['id'] as num?)?.toInt();
+      final storeName =
+          map['storeName']?.toString().trim() ??
+          storeMap?['name']?.toString().trim();
+      final currency =
+          map['currency']?.toString().trim() ??
+          storeMap?['currency']?.toString().trim();
+
+      StaffPermissions? permissions;
+      final rawPerms = map['permissions'];
+      if (rawPerms is Map) {
+        permissions = StaffPermissions.fromJson(
+          Map<String, dynamic>.from(rawPerms),
+        );
+      } else if (map.containsKey('canGiveDiscount') ||
+          map.containsKey('canSellOnCredit') ||
+          map.containsKey('canManageProducts') ||
+          map.containsKey('canViewCostAndProfit') ||
+          map.containsKey('canViewAllInvoices')) {
+        permissions = StaffPermissions.fromJson(map);
+      }
+
+      await _tokenStorage.updateUserProfile(
+        userFullName: fullName,
+        userRole: role,
+        storeId: storeId,
+        storeName: storeName,
+        currency: currency,
+        permissions: permissions,
+      );
+    } catch (error) {
+      throw ApiErrorHandler.handle(error);
+    }
+  }
+
   Future<void> _saveAuthSession(
     AuthResponseModel authResponse, {
     required String fallbackEmail,

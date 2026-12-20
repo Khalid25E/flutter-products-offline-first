@@ -8,6 +8,9 @@ import '../../features/auth/presentation/views/reset_password_view.dart';
 import '../../features/auth/presentation/views/verify_otp_view.dart';
 import '../../features/categories/presentation/bindings/category_binding.dart';
 import '../../features/categories/presentation/views/categories_view.dart';
+import '../../features/customers/data/repositories/customer_repository.dart';
+import '../../features/customers/presentation/controllers/customer_controller.dart';
+import '../../features/customers/presentation/views/customers_view.dart';
 import '../../features/expenses/data/repositories/expense_repository.dart';
 import '../../features/expenses/presentation/controllers/expense_controller.dart';
 import '../../features/expenses/presentation/views/expenses_view.dart';
@@ -189,6 +192,25 @@ class AppPages {
             invoiceRepository: Get.find<InvoiceRepository>(),
             purchaseRepository: Get.find<PurchaseRepository>(),
             expenseRepository: Get.find<ExpenseRepository>(),
+            tokenStorage: Get.find<TokenStorageService>(),
+            network: Get.find<NetworkService>(),
+          ),
+        );
+      }),
+      middlewares: [AuthGuardMiddleware()],
+    ),
+    GetPage(
+      name: AppRoutes.customers,
+      page: () => const CustomersView(),
+      binding: BindingsBuilder(() {
+        if (!Get.isRegistered<CustomerRepository>()) {
+          Get.lazyPut<CustomerRepository>(
+            () => CustomerRepository(dioClient: Get.find<DioClient>()),
+          );
+        }
+        Get.lazyPut<CustomerController>(
+          () => CustomerController(
+            repository: Get.find<CustomerRepository>(),
             tokenStorage: Get.find<TokenStorageService>(),
             network: Get.find<NetworkService>(),
           ),

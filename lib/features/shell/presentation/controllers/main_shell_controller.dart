@@ -1,25 +1,108 @@
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../../core/network/api_error_handler.dart';
+import '../../../../core/network/network_service.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/services/app_settings_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/storage/token_storage_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../categories/data/repositories/category_repository.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
+import '../../../invoices/data/repositories/invoice_repository.dart';
 import '../../../products/data/repositories/product_repository.dart';
 
-class MainShellController extends GetxController {
+class MainShellController extends GetxController with WidgetsBindingObserver {
   MainShellController({
     required this._tokenStorage,
     required this._settings,
     required this._productRepository,
+    this._authRepository,
+    this._network,
   });
 
   final TokenStorageService _tokenStorage;
   final AppSettingsService _settings;
   final ProductRepository _productRepository;
+  final AuthRepository? _authRepository;
+  final NetworkService? _network;
 
   final currentIndex = 0.obs;
+  bool _isRefreshingUser = false;
+
+  @override
+  void onInit() {
+    super.onInit();
+    WidgetsBinding.instance.addObserver(this);
+    refreshCurrentUserSilently();
+  }
+
+  @override
+  void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.onClose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refreshCurrentUserSilently();
+    }
+  }
+
+  Future<void> refreshCurrentUserSilently() async {
+    final authRepo = _authRepository;
+    if (authRepo == null || _isRefreshingUser || !_tokenStorage.hasValidSession) {
+      return;
+    }
+    final isOnline = _network?.isOnline.value ?? true;
+    if (!isOnline) return;
+
+    _isRefreshingUser = true;
+    try {
+      await authRepo.refreshCurrentUser();
+    } on ApiFailure catch (failure) {
+      if (failure.isAccountDisabled) {
+        await _handleDisabledAccount(failure.message);
+      }
+      // Transient errors are ignored silently during background refresh.
+    } catch (_) {
+      // Ignore unexpected silent refresh failures.
+    } finally {
+      _isRefreshingUser = false;
+    }
+  }
+
+  Future<void> _handleDisabledAccount(String message) async {
+    await _productRepository.clearLocalData();
+    if (Get.isRegistered<CategoryRepository>()) {
+      await Get.find<CategoryRepository>().clearLocalData();
+    }
+    if (Get.isRegistered<InvoiceRepository>()) {
+      await Get.find<InvoiceRepository>().clearLocalData();
+    }
+    if (Get.isRegistered<DashboardRepository>()) {
+      await Get.find<DashboardRepository>().clearCache();
+    }
+    if (Get.isRegistered<NotificationService>()) {
+      await Get.find<NotificationService>().clearAll();
+    }
+    // Never touches app_settings_box (theme & language remain preserved).
+    await _tokenStorage.clearSession();
+    Get.offAllNamed(AppRoutes.login);
+    if (!(Get.testMode && Get.overlayContext == null)) {
+      Get.snackbar(
+        'warning_title'.tr,
+        message,
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(16),
+        backgroundColor: AppTheme.errorColor,
+        colorText: Colors.white,
+      );
+    }
+  }
 
   bool get isOwner => _tokenStorage.isOwner;
 
@@ -57,6 +140,9 @@ class MainShellController extends GetxController {
     await _productRepository.clearLocalData();
     if (Get.isRegistered<CategoryRepository>()) {
       await Get.find<CategoryRepository>().clearLocalData();
+    }
+    if (Get.isRegistered<InvoiceRepository>()) {
+      await Get.find<InvoiceRepository>().clearLocalData();
     }
     if (Get.isRegistered<DashboardRepository>()) {
       await Get.find<DashboardRepository>().clearCache();

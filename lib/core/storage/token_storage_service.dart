@@ -21,6 +21,10 @@ class TokenStorageService extends GetxService {
   static const String _currencyKey = 'currency';
   static const String _permissionsKey = 'permissions';
 
+  /// Increments whenever session/profile/permissions change so Obx widgets
+  /// reactively rebuild without requiring a re-login.
+  final sessionVersion = 0.obs;
+
   Future<void> saveSession({
     required String accessToken,
     String? refreshToken,
@@ -73,6 +77,7 @@ class TokenStorageService extends GetxService {
         ? const StaffPermissions.all()
         : (permissions ?? const StaffPermissions());
     await _storage.write(_permissionsKey, resolvedPermissions.toJson());
+    sessionVersion.value++;
   }
 
   Future<void> updateStoreInfo({
@@ -85,6 +90,41 @@ class TokenStorageService extends GetxService {
     if (currency != null && currency.trim().isNotEmpty) {
       await _storage.write(_currencyKey, currency.trim());
     }
+    sessionVersion.value++;
+  }
+
+  Future<void> updateUserProfile({
+    String? userFullName,
+    String? userRole,
+    int? storeId,
+    String? storeName,
+    String? currency,
+    StaffPermissions? permissions,
+  }) async {
+    if (userFullName != null && userFullName.trim().isNotEmpty) {
+      await _storage.write(_userFullNameKey, userFullName.trim());
+    }
+    if (userRole != null && userRole.trim().isNotEmpty) {
+      await _storage.write(_userRoleKey, userRole.trim());
+    }
+    if (storeId != null) {
+      await _storage.write(_storeIdKey, storeId);
+    }
+    if (storeName != null && storeName.trim().isNotEmpty) {
+      await _storage.write(_storeNameKey, storeName.trim());
+    }
+    if (currency != null && currency.trim().isNotEmpty) {
+      await _storage.write(_currencyKey, currency.trim());
+    }
+    final activeRole = userRole?.trim().isNotEmpty == true
+        ? userRole!.trim()
+        : this.userRole;
+    if (activeRole.toLowerCase() == 'owner') {
+      await _storage.write(_permissionsKey, const StaffPermissions.all().toJson());
+    } else if (permissions != null) {
+      await _storage.write(_permissionsKey, permissions.toJson());
+    }
+    sessionVersion.value++;
   }
 
   String? get accessToken => _storage.read<String>(_accessTokenKey);
@@ -110,9 +150,13 @@ class TokenStorageService extends GetxService {
     return int.tryParse(raw?.toString() ?? '');
   }
 
-  String? get storeName => _storage.read<String>(_storeNameKey);
+  String? get storeName {
+    sessionVersion.value;
+    return _storage.read<String>(_storeNameKey);
+  }
 
   String get currency {
+    sessionVersion.value;
     final stored = _storage.read<String>(_currencyKey);
     if (stored != null && stored.trim().isNotEmpty) {
       return stored.trim();
@@ -120,11 +164,18 @@ class TokenStorageService extends GetxService {
     return 'ر.ي';
   }
 
-  bool get isOwner => userRole.toLowerCase() == 'owner';
+  bool get isOwner {
+    sessionVersion.value;
+    return userRole.toLowerCase() == 'owner';
+  }
 
-  bool get isCashier => userRole.toLowerCase() == 'cashier';
+  bool get isCashier {
+    sessionVersion.value;
+    return userRole.toLowerCase() == 'cashier';
+  }
 
   StaffPermissions get permissions {
+    sessionVersion.value;
     if (isOwner) return const StaffPermissions.all();
     final raw = _storage.read<dynamic>(_permissionsKey);
     if (raw is Map) {
@@ -160,5 +211,6 @@ class TokenStorageService extends GetxService {
     await _storage.remove(_storeNameKey);
     await _storage.remove(_currencyKey);
     await _storage.remove(_permissionsKey);
+    sessionVersion.value++;
   }
 }

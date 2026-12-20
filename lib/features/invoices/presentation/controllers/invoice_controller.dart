@@ -8,6 +8,7 @@ import '../../../../core/services/notification_service.dart';
 import '../../../../core/storage/token_storage_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
+import '../../../products/presentation/controllers/product_controller.dart';
 import '../../data/models/invoice_model.dart';
 import '../../data/repositories/invoice_repository.dart';
 
@@ -36,6 +37,8 @@ class InvoiceController extends GetxController {
 
   Worker? _networkWorker;
 
+  bool get isOwner => _tokenStorage.isOwner;
+
   bool get canViewCostAndProfit => _tokenStorage.canViewCostAndProfit;
 
   bool get canSellOnCredit => _tokenStorage.canSellOnCredit;
@@ -48,7 +51,7 @@ class InvoiceController extends GetxController {
 
   double get totalUnpaidDebts => invoices
       .where((inv) => !inv.isPaid)
-      .fold<double>(0.0, (sum, inv) => sum + inv.total);
+      .fold<double>(0.0, (sum, inv) => sum + inv.remainingAmount);
 
   List<InvoiceModel> get filteredInvoices {
     final now = DateTime.now();
@@ -219,6 +222,58 @@ class InvoiceController extends GetxController {
         await Get.find<DashboardController>().fetchSummary(showLoader: false);
       }
       _showSuccess('invoice_marked_paid_success'.tr);
+      return true;
+    } on ApiFailure catch (failure) {
+      _showError(failure.message);
+      return false;
+    } catch (_) {
+      _showError('err_unexpected'.tr);
+      return false;
+    } finally {
+      isUpdating.value = false;
+    }
+  }
+
+  Future<bool> returnItems({
+    required InvoiceModel invoice,
+    required Map<int, int> itemQuantities,
+    String? reason,
+  }) async {
+    final serverId = invoice.serverId;
+    if (!isOwner || serverId == null || isUpdating.value) return false;
+    if (!_network.isOnline.value) {
+      _showError('sync_offline_notice'.tr);
+      return false;
+    }
+
+    final payloadItems = itemQuantities.entries
+        .where((e) => e.value > 0)
+        .map((e) => {'invoiceItemId': e.key, 'quantity': e.value})
+        .toList();
+    if (payloadItems.isEmpty) {
+      _showError('return_select_items_error'.tr);
+      return false;
+    }
+
+    isUpdating.value = true;
+    try {
+      final updated = await _repository.returnInvoiceItems(
+        invoiceId: serverId,
+        items: payloadItems,
+        reason: reason,
+      );
+      if (updated != null) {
+        await refreshFromLocal();
+      } else {
+        await sync();
+      }
+      if (Get.isRegistered<ProductController>()) {
+        await Get.find<ProductController>().sync();
+      }
+      if (Get.isRegistered<DashboardController>()) {
+        await Get.find<DashboardController>().fetchSummary(showLoader: false);
+      }
+      _showSuccess('invoice_return_success'.tr);
       return true;
     } on ApiFailure catch (failure) {
       _showError(failure.message);

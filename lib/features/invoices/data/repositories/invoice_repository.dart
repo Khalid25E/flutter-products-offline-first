@@ -154,11 +154,45 @@ class InvoiceRepository {
       await _dioClient.dio.patch(ApiConfig.invoiceMarkPaidEndpoint(serverId));
       final updated = invoice.copyWith(
         isPaid: true,
+        paidAmount: (invoice.total - invoice.returnedAmount).clamp(
+          0.0,
+          double.infinity,
+        ),
+        remainingAmount: 0.0,
         paidAt: DateTime.now(),
         updatedAt: DateTime.now(),
       );
       await _localSource.upsertInvoice(updated);
       return updated;
+    } catch (error) {
+      throw ApiErrorHandler.handle(error);
+    }
+  }
+
+  Future<InvoiceModel?> returnInvoiceItems({
+    required int invoiceId,
+    required List<Map<String, dynamic>> items,
+    String? reason,
+  }) async {
+    try {
+      final response = await _dioClient.dio.post(
+        ApiConfig.invoiceReturnEndpoint(invoiceId),
+        data: {
+          'reason': (reason != null && reason.trim().isNotEmpty)
+              ? reason.trim()
+              : null,
+          'items': items,
+        },
+      );
+      final data = response.data;
+      if (data is Map && data['invoice'] is Map) {
+        final updated = InvoiceModel.fromServerJson(
+          Map<String, dynamic>.from(data['invoice'] as Map),
+        );
+        await _localSource.upsertInvoice(updated);
+        return updated;
+      }
+      return null;
     } catch (error) {
       throw ApiErrorHandler.handle(error);
     }

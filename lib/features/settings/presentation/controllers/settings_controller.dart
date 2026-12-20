@@ -15,6 +15,7 @@ import '../../../invoices/data/repositories/invoice_repository.dart';
 import '../../../invoices/presentation/controllers/invoice_controller.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../../../products/presentation/controllers/product_controller.dart';
+import '../../../shell/presentation/controllers/main_shell_controller.dart';
 import '../../data/repositories/store_settings_repository.dart';
 
 class SettingsController extends GetxController {
@@ -32,17 +33,36 @@ class SettingsController extends GetxController {
   final isSyncingAll = false.obs;
   final storeNameObs = ''.obs;
   final currencyObs = ''.obs;
+  final canSellOnCreditObs = false.obs;
+  Worker? _sessionWorker;
 
   @override
   void onInit() {
     super.onInit();
+    _syncFromTokenStorage();
+    _sessionWorker = ever(_tokenStorage.sessionVersion, (_) {
+      _syncFromTokenStorage();
+    });
+  }
+
+  @override
+  void onClose() {
+    _sessionWorker?.dispose();
+    super.onClose();
+  }
+
+  void _syncFromTokenStorage() {
     storeNameObs.value = _tokenStorage.storeName ?? 'app_name'.tr;
     currencyObs.value = _tokenStorage.currency;
+    canSellOnCreditObs.value =
+        _tokenStorage.isOwner || _tokenStorage.canSellOnCredit;
   }
 
   AppSettingsService get appSettings => _appSettings;
 
   bool get isOwner => _tokenStorage.isOwner;
+
+  bool get canSellOnCredit => _tokenStorage.canSellOnCredit;
 
   String get displayRole => isOwner ? 'role_owner'.tr : 'role_cashier'.tr;
 
@@ -96,6 +116,10 @@ class SettingsController extends GetxController {
     if (isSyncingAll.value) return;
     isSyncingAll.value = true;
     try {
+      if (Get.isRegistered<MainShellController>()) {
+        await Get.find<MainShellController>().refreshCurrentUserSilently();
+      }
+      if (!_tokenStorage.hasValidSession) return;
       if (Get.isRegistered<ProductController>()) {
         await Get.find<ProductController>().sync();
       }

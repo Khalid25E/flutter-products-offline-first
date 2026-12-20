@@ -12,6 +12,7 @@ class ApiConfig {
   static const String resetPasswordEndpoint = '/api/Auth/reset-password';
   static const String changePasswordEndpoint = '/api/Auth/change-password';
   static const String deleteAccountEndpoint = '/api/Auth/delete-account';
+  static const String authMeEndpoint = '/api/Auth/me';
 
   // Products
   static const String productsEndpoint = '/api/Products';
@@ -31,6 +32,14 @@ class ApiConfig {
   static String invoiceByIdEndpoint(int id) => '$invoicesEndpoint/$id';
   static String invoiceMarkPaidEndpoint(int id) =>
       '$invoicesEndpoint/$id/mark-paid';
+  static String invoiceReturnEndpoint(int id) =>
+      '$invoicesEndpoint/$id/return';
+
+  // Customers & Partial Payments
+  static const String customersEndpoint = '/api/Customers';
+  static String customerByIdEndpoint(int id) => '$customersEndpoint/$id';
+  static String customerPaymentsEndpoint(int id) =>
+      '$customersEndpoint/$id/payments';
 
   // Purchases
   static const String purchasesEndpoint = '/api/Purchases';

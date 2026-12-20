@@ -7,6 +7,8 @@ import '../../../../core/network/network_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/storage/token_storage_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../customers/data/models/customer_model.dart';
+import '../../../customers/data/repositories/customer_repository.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../../../invoices/data/models/invoice_model.dart';
 import '../../../invoices/data/repositories/invoice_repository.dart';
@@ -38,18 +40,26 @@ class PosController extends GetxController {
     required this._productLocalSource,
     required this._tokenStorage,
     required this._network,
+    this._customerRepository,
   });
 
   final InvoiceRepository _invoiceRepository;
   final ProductLocalSource _productLocalSource;
   final TokenStorageService _tokenStorage;
   final NetworkService _network;
+  final CustomerRepository? _customerRepository;
 
   final cartItems = <PosCartItem>[].obs;
   final searchQuery = ''.obs;
   final paymentMethod = 'Cash'.obs;
   final discountAmount = 0.0.obs;
   final isCheckingOut = false.obs;
+  final customers = <CustomerModel>[].obs;
+  final isLoadingCustomers = false.obs;
+  final isCreatingCustomer = false.obs;
+  final selectedCustomer = Rxn<CustomerModel>();
+
+  bool get isOnline => _network.isOnline.value;
 
   final searchController = TextEditingController();
   final discountController = TextEditingController();
@@ -121,6 +131,72 @@ class PosController extends GetxController {
   void setPaymentMethod(String method) {
     if (method == 'Credit' && !canSellOnCredit) return;
     paymentMethod.value = method;
+    if (method == 'Credit') {
+      loadCustomersForPicker();
+    } else {
+      selectedCustomer.value = null;
+    }
+  }
+
+  Future<void> loadCustomersForPicker() async {
+    final repo = _customerRepository;
+    if (repo == null || !_network.isOnline.value || isLoadingCustomers.value) {
+      return;
+    }
+    isLoadingCustomers.value = true;
+    try {
+      final list = await repo.getCustomers();
+      customers.assignAll(list);
+    } catch (_) {
+      // Silently allow free-text customer entry if ledger cannot be fetched.
+    } finally {
+      isLoadingCustomers.value = false;
+    }
+  }
+
+  void selectCustomer(CustomerModel? customer) {
+    selectedCustomer.value = customer;
+    if (customer != null) {
+      customerNameController.text = customer.name;
+    }
+  }
+
+  void onCustomerNameTyped(String value) {
+    final selected = selectedCustomer.value;
+    if (selected != null && value.trim() != selected.name.trim()) {
+      selectedCustomer.value = null;
+    }
+  }
+
+  Future<bool> quickCreateCustomer({
+    required String name,
+    String? phone,
+    String? notes,
+  }) async {
+    final repo = _customerRepository;
+    if (repo == null || !_network.isOnline.value || isCreatingCustomer.value) {
+      _showError('customers_offline_notice'.tr);
+      return false;
+    }
+    isCreatingCustomer.value = true;
+    try {
+      final created = await repo.createCustomer(
+        name: name,
+        phone: phone,
+        notes: notes,
+      );
+      if (created != null) {
+        customers.insert(0, created);
+        selectCustomer(created);
+        return true;
+      }
+      return false;
+    } on ApiFailure catch (failure) {
+      _showError(failure.message);
+      return false;
+    } finally {
+      isCreatingCustomer.value = false;
+    }
   }
 
   bool addToCart(ProductModel product) {
@@ -194,6 +270,7 @@ class PosController extends GetxController {
     discountAmount.value = 0.0;
     discountController.clear();
     customerNameController.clear();
+    selectedCustomer.value = null;
     paymentMethod.value = 'Cash';
   }
 
@@ -255,6 +332,7 @@ class PosController extends GetxController {
         items: invoiceItems,
         discount: effectiveDiscount,
         paymentMethod: isCredit ? 'Credit' : 'Cash',
+        customerId: isCredit ? selectedCustomer.value?.id : null,
         customerName: isCredit ? customerNameController.text.trim() : null,
         cashierName: cashierName,
       );

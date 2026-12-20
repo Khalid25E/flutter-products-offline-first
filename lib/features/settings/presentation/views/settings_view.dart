@@ -121,6 +121,25 @@ class SettingsView extends GetView<SettingsController> {
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Get.toNamed(AppRoutes.invoices),
                   ),
+                  Obx(() {
+                    if (!controller.canSellOnCreditObs.value) {
+                      return const SizedBox.shrink();
+                    }
+                    return Column(
+                      children: [
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(
+                            Icons.contacts_outlined,
+                            color: AppTheme.warningColor,
+                          ),
+                          title: Text('customers_and_debts_title'.tr),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Get.toNamed(AppRoutes.customers),
+                        ),
+                      ],
+                    );
+                  }),
                   if (controller.isOwner) ...[
                     const Divider(height: 1),
                     ListTile(

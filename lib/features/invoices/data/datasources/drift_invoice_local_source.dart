@@ -77,6 +77,7 @@ class DriftInvoiceLocalSource implements InvoiceLocalSource {
   }
 
   InvoiceModel _toModel(LocalInvoiceRow row) {
+    final meta = InvoiceModel.decodeMetaJson(row.itemsJson);
     return InvoiceModel(
       localId: row.localId,
       serverId: row.serverId,
@@ -88,7 +89,12 @@ class DriftInvoiceLocalSource implements InvoiceLocalSource {
       total: row.total,
       totalProfit: row.totalProfit,
       paymentMethod: row.paymentMethod,
+      customerId: (meta['customerId'] as num?)?.toInt(),
       customerName: row.customerName,
+      paidAmount: (meta['paidAmount'] as num?)?.toDouble(),
+      returnedAmount: (meta['returnedAmount'] as num?)?.toDouble() ?? 0.0,
+      remainingAmount: (meta['remainingAmount'] as num?)?.toDouble(),
+      returnStatus: meta['returnStatus']?.toString(),
       isPaid: row.isPaid,
       paidAt: row.paidAt,
       items: InvoiceModel.decodeItemsJson(row.itemsJson),
