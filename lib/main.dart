@@ -18,12 +18,14 @@ import 'features/categories/data/datasources/category_local_source.dart';
 import 'features/categories/data/datasources/drift_category_local_source.dart';
 import 'features/categories/data/datasources/hive_category_local_source.dart';
 import 'features/dashboard/data/repositories/dashboard_repository.dart';
+import 'features/expenses/data/repositories/expense_repository.dart';
 import 'features/invoices/data/datasources/drift_invoice_local_source.dart';
 import 'features/invoices/data/datasources/hive_invoice_local_source.dart';
 import 'features/invoices/data/datasources/invoice_local_source.dart';
 import 'features/products/data/datasources/drift_product_local_source.dart';
 import 'features/products/data/datasources/hive_product_local_source.dart';
 import 'features/products/data/datasources/product_local_source.dart';
+import 'features/purchases/data/repositories/purchase_repository.dart';
 
 const bool useHiveStorage = false;
 
@@ -32,6 +34,8 @@ Future<void> main() async {
   await GetStorage.init();
   await AppSettingsService.initStorage();
   await DashboardRepository.initStorage();
+  await PurchaseRepository.initStorage();
+  await ExpenseRepository.initStorage();
   await NotificationService.initStorage();
 
   final settingsService = Get.put(AppSettingsService(), permanent: true);

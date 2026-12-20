@@ -33,6 +33,7 @@ class ProductController extends GetxController {
   final searchQuery = ''.obs;
   final selectedCategoryId = RxnInt();
   final lowStockOnly = false.obs;
+  final expiringSoonOnly = false.obs;
   final searchController = TextEditingController();
 
   Worker? _networkWorker;
@@ -66,9 +67,13 @@ class ProductController extends GetxController {
     final query = searchQuery.value.trim().toLowerCase();
     final catId = selectedCategoryId.value;
     final onlyLow = lowStockOnly.value;
+    final onlyExpiring = expiringSoonOnly.value;
 
     return products.where((product) {
       if (onlyLow && !product.isLowStock) {
+        return false;
+      }
+      if (onlyExpiring && !(product.isExpired || product.isExpiringSoon)) {
         return false;
       }
       if (catId != null && product.categoryId != catId) {
@@ -125,6 +130,10 @@ class ProductController extends GetxController {
 
   void toggleLowStockOnly() {
     lowStockOnly.value = !lowStockOnly.value;
+  }
+
+  void toggleExpiringSoonOnly() {
+    expiringSoonOnly.value = !expiringSoonOnly.value;
   }
 
   Future<void> _refreshFromLocal() async {
@@ -206,6 +215,11 @@ class ProductController extends GetxController {
     int stockQuantity = 0,
     int minStockAlert = 5,
     String? barcode,
+    DateTime? expiryDate,
+    String? unitName,
+    String? secondaryUnitName,
+    int? secondaryUnitFactor,
+    double? secondaryUnitPrice,
     int? categoryId,
     String? categoryName,
   }) async {
@@ -220,6 +234,11 @@ class ProductController extends GetxController {
         stockQuantity: stockQuantity,
         minStockAlert: minStockAlert,
         barcode: barcode,
+        expiryDate: expiryDate,
+        unitName: unitName,
+        secondaryUnitName: secondaryUnitName,
+        secondaryUnitFactor: secondaryUnitFactor,
+        secondaryUnitPrice: secondaryUnitPrice,
         categoryId: categoryId,
         categoryName: categoryName,
         isOnline: _network.isOnline.value,
@@ -262,6 +281,14 @@ class ProductController extends GetxController {
     int? newMinStockAlert,
     String? newBarcode,
     bool updateBarcode = false,
+    DateTime? newExpiryDate,
+    bool updateExpiryDate = false,
+    String? newUnitName,
+    bool updateUnitName = false,
+    String? newSecondaryUnitName,
+    int? newSecondaryUnitFactor,
+    double? newSecondaryUnitPrice,
+    bool updateSecondaryUnit = false,
     int? newCategoryId,
     String? newCategoryName,
     bool updateCategory = false,
@@ -279,6 +306,14 @@ class ProductController extends GetxController {
         newMinStockAlert: newMinStockAlert,
         newBarcode: newBarcode,
         updateBarcode: updateBarcode,
+        newExpiryDate: newExpiryDate,
+        updateExpiryDate: updateExpiryDate,
+        newUnitName: newUnitName,
+        updateUnitName: updateUnitName,
+        newSecondaryUnitName: newSecondaryUnitName,
+        newSecondaryUnitFactor: newSecondaryUnitFactor,
+        newSecondaryUnitPrice: newSecondaryUnitPrice,
+        updateSecondaryUnit: updateSecondaryUnit,
         newCategoryId: newCategoryId,
         newCategoryName: newCategoryName,
         updateCategory: updateCategory,

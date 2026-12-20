@@ -703,10 +703,11 @@ class ReportsView extends GetView<ReportController> {
             }),
           ),
 
-          // Sticky Export & Share PDF Button
+          // Sticky Export & Share Bottom Bar (PDF + Excel)
           Obx(() {
             final hasReport = controller.report.value != null;
-            final exporting = controller.isExportingPdf.value;
+            final exportingPdf = controller.isExportingPdf.value;
+            final exportingExcel = controller.isExportingExcel.value;
             return Container(
               decoration: BoxDecoration(
                 color: colorScheme.surface,
@@ -718,24 +719,56 @@ class ReportsView extends GetView<ReportController> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                  child: FilledButton.icon(
-                    onPressed: (!hasReport || exporting)
-                        ? null
-                        : controller.exportAndSharePdf,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 52),
-                    ),
-                    icon: exporting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: (!hasReport || exportingPdf)
+                              ? null
+                              : controller.exportAndSharePdf,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 50),
+                          ),
+                          icon: exportingPdf
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.picture_as_pdf_rounded),
+                          label: Text('export_report_pdf'.tr),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: (!hasReport || exportingExcel)
+                              ? null
+                              : controller.exportAndShareExcel,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.successColor.withValues(
+                              alpha: 0.14,
                             ),
-                          )
-                        : const Icon(Icons.picture_as_pdf_rounded),
-                    label: Text('export_share_report_pdf'.tr),
+                            foregroundColor: AppTheme.successColor,
+                            minimumSize: const Size(0, 50),
+                          ),
+                          icon: exportingExcel
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppTheme.successColor,
+                                  ),
+                                )
+                              : const Icon(Icons.table_view_rounded),
+                          label: Text('export_report_excel'.tr),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

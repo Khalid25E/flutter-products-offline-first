@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:excel/excel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +50,9 @@ import 'package:product_app/features/invoices/presentation/controllers/invoice_c
 import 'package:product_app/features/invoices/presentation/views/invoices_view.dart';
 import 'package:product_app/features/pos/presentation/controllers/pos_controller.dart';
 import 'package:product_app/features/pos/presentation/views/pos_view.dart';
+import 'package:product_app/features/printer/data/services/thermal_printer_service.dart';
+import 'package:product_app/features/printer/presentation/controllers/thermal_printer_controller.dart';
+import 'package:product_app/features/printer/presentation/views/thermal_printer_view.dart';
 import 'package:product_app/features/products/data/datasources/hive_product_local_source.dart';
 import 'package:product_app/features/products/data/datasources/product_local_source.dart';
 import 'package:product_app/features/products/data/models/product_model.dart';
@@ -58,12 +62,14 @@ import 'package:product_app/features/products/presentation/views/products_view.d
 import 'package:product_app/features/purchases/data/models/purchase_model.dart';
 import 'package:product_app/features/purchases/data/repositories/purchase_repository.dart';
 import 'package:product_app/features/reports/data/models/financial_report_model.dart';
+import 'package:product_app/features/reports/data/services/report_excel_service.dart';
 import 'package:product_app/features/reports/data/services/report_pdf_service.dart';
 import 'package:product_app/features/reports/presentation/controllers/report_controller.dart';
 import 'package:product_app/features/reports/presentation/views/reports_view.dart';
 import 'package:product_app/features/settings/data/repositories/store_settings_repository.dart';
 import 'package:product_app/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:product_app/features/settings/presentation/views/settings_view.dart';
+import 'package:product_app/features/shifts/data/models/shift_model.dart';
 import 'package:product_app/features/shell/presentation/controllers/main_shell_controller.dart';
 import 'package:product_app/features/shell/presentation/views/main_shell_view.dart';
 
@@ -1633,7 +1639,8 @@ void main() {
       expect(find.text('فترة مخصصة'), findsOneWidget);
       expect(find.text('صافي الربح الحقيقي'), findsOneWidget);
       expect(find.text('150 ر.ي'), findsWidgets);
-      expect(find.text('تصدير ومشاركة التقرير (PDF)'), findsOneWidget);
+      expect(find.text('تصدير PDF'), findsOneWidget);
+      expect(find.text('تصدير Excel'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('عسل سدر'),
@@ -1978,6 +1985,408 @@ void main() {
 
       expect(find.text('مرتجع جزئي'), findsOneWidget);
       expect(find.textContaining('المسدّد: 250 / المتبقي: 250'), findsOneWidget);
+    },
+  );
+
+  test(
+    'CashShiftModel parses live drawer totals and accurately identifies balanced, surplus, and shortage reconciliation',
+    () {
+      final balanced = CashShiftModel.fromJson({
+        'id': 1,
+        'userName': 'أحمد',
+        'openedAt': '2026-12-20T08:00:00Z',
+        'closedAt': '2026-12-20T16:00:00Z',
+        'isOpen': false,
+        'openingBalance': 500,
+        'cashSalesTotal': 1200,
+        'creditSalesTotal': 300,
+        'cashRefundsTotal': 100,
+        'customerPaymentsTotal': 200,
+        'expensesTotal': 50,
+        'expectedCash': 1750,
+        'actualCash': 1750,
+        'difference': 0,
+      });
+      expect(balanced.isBalanced, isTrue);
+      expect(balanced.isSurplus, isFalse);
+      expect(balanced.isShortage, isFalse);
+
+      final surplus = CashShiftModel.fromJson({
+        'id': 2,
+        'openedAt': '2026-12-20T08:00:00Z',
+        'isOpen': false,
+        'openingBalance': 500,
+        'cashSalesTotal': 1000,
+        'creditSalesTotal': 0,
+        'cashRefundsTotal': 0,
+        'customerPaymentsTotal': 0,
+        'expensesTotal': 0,
+        'expectedCash': 1500,
+        'actualCash': 1540,
+      });
+      expect(surplus.isSurplus, isTrue);
+      expect(surplus.resolvedDifference, 40);
+
+      final shortage = CashShiftModel.fromJson({
+        'id': 3,
+        'openedAt': '2026-12-20T08:00:00Z',
+        'isOpen': false,
+        'openingBalance': 500,
+        'cashSalesTotal': 1000,
+        'creditSalesTotal': 0,
+        'cashRefundsTotal': 0,
+        'customerPaymentsTotal': 0,
+        'expensesTotal': 0,
+        'expectedCash': 1500,
+        'actualCash': 1475,
+      });
+      expect(shortage.isShortage, isTrue);
+      expect(shortage.resolvedDifference, -25);
+    },
+  );
+
+  test(
+    'ProductModel expiry & multi-unit logic and PosController secondary-unit stock deduction work accurately',
+    () async {
+      final now = DateTime.now();
+      final expiringProduct = ProductModel(
+        localId: 'server_50',
+        serverId: 50,
+        name: 'مياه معدنية',
+        price: 10,
+        costPrice: 7,
+        stockQuantity: 15,
+        minStockAlert: 5,
+        expiryDate: now.add(const Duration(days: 10)),
+        unitName: 'حبة',
+        secondaryUnitName: 'كرتون',
+        secondaryUnitFactor: 12,
+        secondaryUnitPrice: 108,
+        syncStatus: SyncStatus.synced,
+        updatedAt: now,
+      );
+      expect(expiringProduct.isExpired, isFalse);
+      expect(expiringProduct.isExpiringSoon, isTrue);
+      expect(expiringProduct.hasSecondaryUnit, isTrue);
+
+      final restored = ProductModel.fromLocalMap(expiringProduct.toLocalMap());
+      expect(restored.unitName, 'حبة');
+      expect(restored.secondaryUnitName, 'كرتون');
+      expect(restored.secondaryUnitFactor, 12);
+      expect(restored.secondaryUnitPrice, 108);
+      expect(restored.isExpiringSoon, isTrue);
+
+      final expiredProduct = expiringProduct.copyWith(
+        expiryDate: now.subtract(const Duration(days: 2)),
+      );
+      expect(expiredProduct.isExpired, isTrue);
+      expect(expiredProduct.isExpiringSoon, isFalse);
+
+      // Verify PosController multi-unit stock bounds and deduction
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = _InMemoryProductLocalSource();
+      await productLocal.upsertProduct(expiringProduct);
+
+      final posController = PosController(
+        invoiceRepository: InvoiceRepository(
+          dioClient: dioClient,
+          localSource: _InMemoryInvoiceLocalSource(),
+        ),
+        productLocalSource: productLocal,
+        tokenStorage: storage,
+        network: network,
+      );
+
+      // Stock is 15: 1 carton (12) succeeds; 2nd carton (24 > 15) must be blocked!
+      expect(
+        posController.addToCart(expiringProduct, useSecondaryUnit: true),
+        isTrue,
+      );
+      expect(posController.baseUnitsInCartFor('server_50'), 12);
+      expect(posController.finalTotal, 108);
+      expect(
+        posController.addToCart(expiringProduct, useSecondaryUnit: true),
+        isFalse,
+      );
+      // Adding 3 single pieces (12 + 3 = 15) succeeds, 4th single piece blocked!
+      expect(posController.addToCart(expiringProduct), isTrue);
+      expect(posController.addToCart(expiringProduct), isTrue);
+      expect(posController.addToCart(expiringProduct), isTrue);
+      expect(posController.addToCart(expiringProduct), isFalse);
+      expect(posController.finalTotal, 138); // 108 + 30
+
+      final result = await posController.checkout();
+      expect(result, isNotNull);
+      expect(result!.invoice.total, 138);
+      final afterProduct = await productLocal.getByLocalId('server_50');
+      expect(afterProduct?.stockQuantity, 0); // 15 - 15 = 0
+    },
+  );
+
+  test(
+    'PurchaseRepository and ExpenseRepository support Offline-First pending queue and local stock increase',
+    () async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+
+      final productLocal = _InMemoryProductLocalSource();
+      await productLocal.upsertProduct(
+        ProductModel(
+          localId: ProductModel.serverLocalId(9),
+          serverId: 9,
+          name: 'حليب طازج',
+          price: 15,
+          costPrice: 10,
+          stockQuantity: 4,
+          minStockAlert: 5,
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime.now(),
+        ),
+      );
+
+      final purchaseRepo = PurchaseRepository(
+        dioClient: dioClient,
+        useMemoryStore: true,
+      );
+      final purchaseRes = await purchaseRepo.createPurchaseOfflineAware(
+        supplierName: 'مورد الألبان',
+        items: const [
+          PurchaseItemModel(
+            productId: 9,
+            productName: 'حليب طازج',
+            quantity: 10,
+            unitCost: 10,
+          ),
+        ],
+        isOnline: false,
+        productLocalSource: productLocal,
+      );
+      expect(purchaseRes.syncedWithServer, isFalse);
+      expect(purchaseRes.purchase?.isPendingSync, isTrue);
+      expect(purchaseRepo.getPendingLocalPurchases().length, 1);
+      expect(purchaseRepo.getLocalPurchases().length, 1);
+
+      // Local stock should immediately increase from 4 to 14!
+      final restocked = await productLocal.getByLocalId(
+        ProductModel.serverLocalId(9),
+      );
+      expect(restocked?.stockQuantity, 14);
+
+      final expenseRepo = ExpenseRepository(
+        dioClient: dioClient,
+        useMemoryStore: true,
+      );
+      final expenseRes = await expenseRepo.createExpenseOfflineAware(
+        title: 'كهرباء المتجر',
+        category: 'فواتير',
+        amount: 75,
+        isOnline: false,
+      );
+      expect(expenseRes.syncedWithServer, isFalse);
+      expect(expenseRes.expense?.isPendingSync, isTrue);
+      expect(expenseRepo.getPendingLocalExpenses().length, 1);
+      expect(expenseRepo.getLocalExpenses().length, 1);
+    },
+  );
+
+  test(
+    'ReportExcelService generates a valid .xlsx workbook with 3 organized sheets',
+    () {
+      final report = FinancialReportModel.compute(
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2026, 12, 20),
+        invoices: [
+          InvoiceModel(
+            localId: 'inv_xl_1',
+            serverId: 1,
+            clientInvoiceId: 'INV-XL-1',
+            subtotal: 500,
+            discount: 0,
+            total: 500,
+            totalProfit: 180,
+            paymentMethod: 'Cash',
+            isPaid: true,
+            items: const [
+              InvoiceItemModel(
+                productId: 1,
+                productName: 'زعفران فاخر',
+                quantity: 2,
+                unitPrice: 250,
+                unitCostPrice: 160,
+              ),
+            ],
+            createdAt: DateTime(2026, 12, 10),
+            updatedAt: DateTime(2026, 12, 10),
+          ),
+        ],
+        purchases: const [],
+        expenses: [
+          ExpenseModel(
+            id: 1,
+            title: 'إيجار المحل',
+            category: 'إيجار',
+            amount: 50,
+            expenseDate: DateTime(2026, 12, 12),
+          ),
+        ],
+      );
+
+      final bytes = ReportExcelService.buildReportExcel(
+        report: report,
+        storeName: 'متجر كاشيرك',
+        currency: 'ر.ي',
+        periodLabel: 'هذا الشهر',
+      );
+
+      // Valid XLSX files are ZIP archives starting with PK (0x50, 0x4B)
+      expect(bytes.length, greaterThan(1000));
+      expect(bytes[0], 0x50);
+      expect(bytes[1], 0x4B);
+
+      final decoded = Excel.decodeBytes(bytes);
+      expect(decoded.tables.keys.length, 3);
+      expect(decoded.tables.containsKey('الملخص المالي'), isTrue);
+      expect(decoded.tables.containsKey('أكثر المنتجات مبيعاً'), isTrue);
+      expect(decoded.tables.containsKey('ملخص المصاريف'), isTrue);
+      expect(decoded.tables['أكثر المنتجات مبيعاً']!.maxRows, greaterThanOrEqualTo(2));
+      expect(decoded.tables['ملخص المصاريف']!.maxRows, greaterThanOrEqualTo(2));
+    },
+  );
+
+  testWidgets(
+    'ThermalPrinterView renders 58mm/80mm options, paired printer selection, and test receipt button',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        storeName: 'متجر البركة',
+        currency: 'ر.ي',
+      );
+
+      final printerService = ThermalPrinterService(useMemoryStore: true);
+      final controller = Get.put<ThermalPrinterController>(
+        ThermalPrinterController(
+          service: printerService,
+          tokenStorage: storage,
+        ),
+      );
+      controller.pairedDevices.assignAll(const [
+        ThermalPrinterDevice(name: 'XP-58 Thermal', macAddress: '00:11:22:33:44:55'),
+      ]);
+
+      await tester.pumpWidget(_wrapTestApp(home: const ThermalPrinterView()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('الطابعة الحرارية'), findsOneWidget);
+      expect(find.text('58 ملم (صغير)'), findsOneWidget);
+      expect(find.text('80 ملم (عريض)'), findsOneWidget);
+      expect(find.text('XP-58 Thermal'), findsOneWidget);
+
+      // Switch to 80mm paper width and select default printer
+      await tester.tap(find.text('80 ملم (عريض)'));
+      await tester.pumpAndSettle();
+      expect(printerService.paperWidth, ThermalPaperWidth.mm80);
+
+      await tester.tap(find.text('اختيار'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      expect(printerService.hasSavedPrinter, isTrue);
+      expect(printerService.savedPrinterMac, '00:11:22:33:44:55');
+      expect(find.text('طباعة إيصال تجريبي'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PosView uses Tablet Split View on wide screens (>= 720) with always-visible cart panel',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = _InMemoryProductLocalSource();
+      await productLocal.upsertProduct(
+        ProductModel(
+          localId: 'server_tab_1',
+          serverId: 101,
+          name: 'شوكولاتة داكنة',
+          price: 35,
+          stockQuantity: 10,
+          minStockAlert: 2,
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime.now(),
+        ),
+      );
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      Get.put<PosController>(
+        PosController(
+          invoiceRepository: InvoiceRepository(
+            dioClient: dioClient,
+            localSource: _InMemoryInvoiceLocalSource(),
+          ),
+          productLocalSource: productLocal,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const PosView()));
+      await tester.pumpAndSettle();
+
+      // Wide layout must display Split View with side cart & checkout button visible immediately
+      expect(find.byKey(const Key('pos_tablet_split_view')), findsOneWidget);
+      expect(find.text('سلة المبيعات'), findsOneWidget);
+      expect(find.text('إصدار الفاتورة'), findsOneWidget);
+      expect(find.text('شوكولاتة داكنة'), findsOneWidget);
+
+      // Tapping product adds it directly into the visible side cart panel
+      await tester.tap(find.text('شوكولاتة داكنة'));
+      await tester.pumpAndSettle();
+      expect(find.text('35 ر.ي'), findsWidgets);
     },
   );
 }

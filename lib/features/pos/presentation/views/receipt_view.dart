@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../../core/routes/app_routes.dart';
 import '../../../../core/services/invoice_pdf_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../invoices/data/models/invoice_model.dart';
+import '../../../printer/data/services/thermal_printer_service.dart';
 import '../../../products/data/models/sync_status.dart';
 
 class ReceiptView extends StatefulWidget {
@@ -24,6 +26,7 @@ class ReceiptView extends StatefulWidget {
 
 class _ReceiptViewState extends State<ReceiptView> {
   bool _isSharing = false;
+  bool _isPrintingThermal = false;
 
   String _fmt(double value) => value == value.roundToDouble()
       ? value.toStringAsFixed(0)
@@ -55,6 +58,61 @@ class _ReceiptViewState extends State<ReceiptView> {
       );
     } finally {
       if (mounted) setState(() => _isSharing = false);
+    }
+  }
+
+  Future<void> _printThermal() async {
+    if (_isPrintingThermal) return;
+    setState(() => _isPrintingThermal = true);
+    try {
+      final service = Get.isRegistered<ThermalPrinterService>()
+          ? Get.find<ThermalPrinterService>()
+          : Get.put<ThermalPrinterService>(
+              ThermalPrinterService(),
+              permanent: true,
+            );
+      final status = await service.printInvoice(
+        invoice: widget.invoice,
+        storeName: widget.storeName,
+        currency: widget.currency,
+      );
+      if (status == ThermalPrintStatus.success) {
+        Get.snackbar(
+          'success_title'.tr,
+          'printer_print_success'.tr,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: AppTheme.successColor,
+          colorText: Colors.white,
+        );
+      } else if (status == ThermalPrintStatus.noPrinterConfigured) {
+        Get.snackbar(
+          'warning_title'.tr,
+          'printer_select_first_notice'.tr,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: AppTheme.warningColor,
+          colorText: Colors.white,
+        );
+        Get.toNamed(AppRoutes.printer);
+      } else {
+        final msgKey = switch (status) {
+          ThermalPrintStatus.permissionDenied => 'printer_permission_denied',
+          ThermalPrintStatus.bluetoothDisabled => 'printer_bluetooth_off',
+          ThermalPrintStatus.connectionFailed => 'printer_connection_failed',
+          _ => 'printer_print_failed',
+        };
+        Get.snackbar(
+          'warning_title'.tr,
+          msgKey.tr,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: AppTheme.errorColor,
+          colorText: Colors.white,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPrintingThermal = false);
     }
   }
 
@@ -218,14 +276,32 @@ class _ReceiptViewState extends State<ReceiptView> {
                   ),
                   const SizedBox(height: 20),
                   FilledButton.icon(
-                    onPressed: _isSharing ? null : _sharePdf,
-                    icon: _isSharing
+                    onPressed: _isPrintingThermal ? null : _printThermal,
+                    icon: _isPrintingThermal
                         ? SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               color: colorScheme.onPrimary,
+                            ),
+                          )
+                        : const Icon(Icons.print_rounded),
+                    label: Text('thermal_print_button'.tr),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: _isSharing ? null : _sharePdf,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 48),
+                    ),
+                    icon: _isSharing
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colorScheme.primary,
                             ),
                           )
                         : const Icon(Icons.share_rounded),

@@ -293,6 +293,14 @@ class DashboardView extends GetView<DashboardController> {
                     accentColor: AppTheme.warningColor,
                     onTap: () => _showLowStockSheet(context, data),
                   ),
+                  _KpiCard(
+                    title: 'expiring_soon_title'.tr,
+                    value: '${data.expiringSoonCount}',
+                    subtitle: 'low_stock_tap_hint'.tr,
+                    icon: Icons.event_busy_outlined,
+                    accentColor: AppTheme.errorColor,
+                    onTap: () => _showExpiringSoonSheet(context, data),
+                  ),
                 ],
               ),
 
@@ -569,6 +577,157 @@ class DashboardView extends GetView<DashboardController> {
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                   color: AppTheme.warningColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showExpiringSoonSheet(
+    BuildContext context,
+    DashboardSummaryModel data,
+  ) async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final hasProducts = Get.isRegistered<ProductController>();
+    final localExpiring = hasProducts
+        ? Get.find<ProductController>().products
+              .where((p) => p.isExpired || p.isExpiringSoon)
+              .map(
+                (p) => ExpiringSoonProductItem(
+                  id: p.id,
+                  name: p.name,
+                  stockQuantity: p.stockQuantity,
+                  expiryDate: p.expiryDate!,
+                  isExpired: p.isExpired,
+                  daysUntilExpiry: p.daysUntilExpiry ?? 0,
+                  barcode: p.barcode,
+                ),
+              )
+              .toList()
+        : const <ExpiringSoonProductItem>[];
+
+    final items = data.expiringSoonProducts.isNotEmpty
+        ? data.expiringSoonProducts
+        : localExpiring;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final bottomPadding =
+            MediaQuery.viewInsetsOf(sheetContext).bottom +
+            MediaQuery.paddingOf(sheetContext).bottom +
+            16;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.event_busy_outlined,
+                      color: AppTheme.errorColor,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'expiring_soon_sheet_title'.tr,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Text(
+                      'no_expiring_soon_items'.tr,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colorScheme.onSurfaceVariant),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 360),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        final expDateText =
+                            '${item.expiryDate.year}/${item.expiryDate.month.toString().padLeft(2, '0')}/${item.expiryDate.day.toString().padLeft(2, '0')}';
+                        final accent = item.isExpired
+                            ? AppTheme.errorColor
+                            : AppTheme.warningColor;
+                        return Card(
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: accent.withValues(alpha: 0.14),
+                              child: Icon(
+                                item.isExpired
+                                    ? Icons.event_busy_rounded
+                                    : Icons.schedule_rounded,
+                                color: accent,
+                              ),
+                            ),
+                            title: Text(
+                              item.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '$expDateText • ${'quantity_prefix'.tr} ${item.stockQuantity}',
+                            ),
+                            trailing: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                item.isExpired
+                                    ? 'product_expired_badge'.tr
+                                    : 'product_expiring_days_badge'.trParams({
+                                        'days': '${item.daysUntilExpiry}',
+                                      }),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11.5,
+                                  color: accent,
                                 ),
                               ),
                             ),

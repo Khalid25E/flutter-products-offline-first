@@ -16,4 +16,6 @@ class AppRoutes {
   static const String staff = '/staff';
   static const String reports = '/reports';
   static const String customers = '/customers';
+  static const String shifts = '/shifts';
+  static const String printer = '/printer';
 }

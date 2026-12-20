@@ -11,10 +11,12 @@ import '../../../categories/data/repositories/category_repository.dart';
 import '../../../categories/presentation/controllers/category_controller.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
+import '../../../expenses/data/repositories/expense_repository.dart';
 import '../../../invoices/data/repositories/invoice_repository.dart';
 import '../../../invoices/presentation/controllers/invoice_controller.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../../../products/presentation/controllers/product_controller.dart';
+import '../../../purchases/data/repositories/purchase_repository.dart';
 import '../../../shell/presentation/controllers/main_shell_controller.dart';
 import '../../data/repositories/store_settings_repository.dart';
 
@@ -129,6 +131,12 @@ class SettingsController extends GetxController {
       if (Get.isRegistered<InvoiceController>()) {
         await Get.find<InvoiceController>().sync();
       }
+      if (Get.isRegistered<PurchaseRepository>()) {
+        await Get.find<PurchaseRepository>().syncPendingPurchases();
+      }
+      if (Get.isRegistered<ExpenseRepository>()) {
+        await Get.find<ExpenseRepository>().syncPendingExpenses();
+      }
       if (Get.isRegistered<DashboardController>() && isOwner) {
         await Get.find<DashboardController>().fetchSummary(showLoader: false);
       }
@@ -150,6 +158,12 @@ class SettingsController extends GetxController {
     }
     if (Get.isRegistered<DashboardRepository>()) {
       await Get.find<DashboardRepository>().clearCache();
+    }
+    if (Get.isRegistered<PurchaseRepository>()) {
+      await Get.find<PurchaseRepository>().clearLocalData();
+    }
+    if (Get.isRegistered<ExpenseRepository>()) {
+      await Get.find<ExpenseRepository>().clearLocalData();
     }
     if (Get.isRegistered<NotificationService>()) {
       await Get.find<NotificationService>().clearAll();

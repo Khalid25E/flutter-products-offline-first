@@ -96,6 +96,61 @@ class $ProductsTableTable extends ProductsTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _expiryDateMeta = const VerificationMeta(
+    'expiryDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiryDate = GeneratedColumn<DateTime>(
+    'expiry_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _unitNameMeta = const VerificationMeta(
+    'unitName',
+  );
+  @override
+  late final GeneratedColumn<String> unitName = GeneratedColumn<String>(
+    'unit_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _secondaryUnitNameMeta = const VerificationMeta(
+    'secondaryUnitName',
+  );
+  @override
+  late final GeneratedColumn<String> secondaryUnitName =
+      GeneratedColumn<String>(
+        'secondary_unit_name',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _secondaryUnitFactorMeta =
+      const VerificationMeta('secondaryUnitFactor');
+  @override
+  late final GeneratedColumn<int> secondaryUnitFactor = GeneratedColumn<int>(
+    'secondary_unit_factor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _secondaryUnitPriceMeta =
+      const VerificationMeta('secondaryUnitPrice');
+  @override
+  late final GeneratedColumn<double> secondaryUnitPrice =
+      GeneratedColumn<double>(
+        'secondary_unit_price',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _categoryIdMeta = const VerificationMeta(
     'categoryId',
   );
@@ -150,6 +205,11 @@ class $ProductsTableTable extends ProductsTable
     stockQuantity,
     minStockAlert,
     barcode,
+    expiryDate,
+    unitName,
+    secondaryUnitName,
+    secondaryUnitFactor,
+    secondaryUnitPrice,
     categoryId,
     categoryName,
     syncStatus,
@@ -227,6 +287,45 @@ class $ProductsTableTable extends ProductsTable
         barcode.isAcceptableOrUnknown(data['barcode']!, _barcodeMeta),
       );
     }
+    if (data.containsKey('expiry_date')) {
+      context.handle(
+        _expiryDateMeta,
+        expiryDate.isAcceptableOrUnknown(data['expiry_date']!, _expiryDateMeta),
+      );
+    }
+    if (data.containsKey('unit_name')) {
+      context.handle(
+        _unitNameMeta,
+        unitName.isAcceptableOrUnknown(data['unit_name']!, _unitNameMeta),
+      );
+    }
+    if (data.containsKey('secondary_unit_name')) {
+      context.handle(
+        _secondaryUnitNameMeta,
+        secondaryUnitName.isAcceptableOrUnknown(
+          data['secondary_unit_name']!,
+          _secondaryUnitNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('secondary_unit_factor')) {
+      context.handle(
+        _secondaryUnitFactorMeta,
+        secondaryUnitFactor.isAcceptableOrUnknown(
+          data['secondary_unit_factor']!,
+          _secondaryUnitFactorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('secondary_unit_price')) {
+      context.handle(
+        _secondaryUnitPriceMeta,
+        secondaryUnitPrice.isAcceptableOrUnknown(
+          data['secondary_unit_price']!,
+          _secondaryUnitPriceMeta,
+        ),
+      );
+    }
     if (data.containsKey('category_id')) {
       context.handle(
         _categoryIdMeta,
@@ -299,6 +398,26 @@ class $ProductsTableTable extends ProductsTable
         DriftSqlType.string,
         data['${effectivePrefix}barcode'],
       ),
+      expiryDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expiry_date'],
+      ),
+      unitName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unit_name'],
+      ),
+      secondaryUnitName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}secondary_unit_name'],
+      ),
+      secondaryUnitFactor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}secondary_unit_factor'],
+      ),
+      secondaryUnitPrice: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}secondary_unit_price'],
+      ),
       categoryId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}category_id'],
@@ -333,6 +452,11 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
   final int stockQuantity;
   final int minStockAlert;
   final String? barcode;
+  final DateTime? expiryDate;
+  final String? unitName;
+  final String? secondaryUnitName;
+  final int? secondaryUnitFactor;
+  final double? secondaryUnitPrice;
   final int? categoryId;
   final String? categoryName;
   final String syncStatus;
@@ -346,6 +470,11 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
     required this.stockQuantity,
     required this.minStockAlert,
     this.barcode,
+    this.expiryDate,
+    this.unitName,
+    this.secondaryUnitName,
+    this.secondaryUnitFactor,
+    this.secondaryUnitPrice,
     this.categoryId,
     this.categoryName,
     required this.syncStatus,
@@ -365,6 +494,21 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
     map['min_stock_alert'] = Variable<int>(minStockAlert);
     if (!nullToAbsent || barcode != null) {
       map['barcode'] = Variable<String>(barcode);
+    }
+    if (!nullToAbsent || expiryDate != null) {
+      map['expiry_date'] = Variable<DateTime>(expiryDate);
+    }
+    if (!nullToAbsent || unitName != null) {
+      map['unit_name'] = Variable<String>(unitName);
+    }
+    if (!nullToAbsent || secondaryUnitName != null) {
+      map['secondary_unit_name'] = Variable<String>(secondaryUnitName);
+    }
+    if (!nullToAbsent || secondaryUnitFactor != null) {
+      map['secondary_unit_factor'] = Variable<int>(secondaryUnitFactor);
+    }
+    if (!nullToAbsent || secondaryUnitPrice != null) {
+      map['secondary_unit_price'] = Variable<double>(secondaryUnitPrice);
     }
     if (!nullToAbsent || categoryId != null) {
       map['category_id'] = Variable<int>(categoryId);
@@ -391,6 +535,21 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       barcode: barcode == null && nullToAbsent
           ? const Value.absent()
           : Value(barcode),
+      expiryDate: expiryDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiryDate),
+      unitName: unitName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unitName),
+      secondaryUnitName: secondaryUnitName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(secondaryUnitName),
+      secondaryUnitFactor: secondaryUnitFactor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(secondaryUnitFactor),
+      secondaryUnitPrice: secondaryUnitPrice == null && nullToAbsent
+          ? const Value.absent()
+          : Value(secondaryUnitPrice),
       categoryId: categoryId == null && nullToAbsent
           ? const Value.absent()
           : Value(categoryId),
@@ -416,6 +575,17 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       stockQuantity: serializer.fromJson<int>(json['stockQuantity']),
       minStockAlert: serializer.fromJson<int>(json['minStockAlert']),
       barcode: serializer.fromJson<String?>(json['barcode']),
+      expiryDate: serializer.fromJson<DateTime?>(json['expiryDate']),
+      unitName: serializer.fromJson<String?>(json['unitName']),
+      secondaryUnitName: serializer.fromJson<String?>(
+        json['secondaryUnitName'],
+      ),
+      secondaryUnitFactor: serializer.fromJson<int?>(
+        json['secondaryUnitFactor'],
+      ),
+      secondaryUnitPrice: serializer.fromJson<double?>(
+        json['secondaryUnitPrice'],
+      ),
       categoryId: serializer.fromJson<int?>(json['categoryId']),
       categoryName: serializer.fromJson<String?>(json['categoryName']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
@@ -434,6 +604,11 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
       'stockQuantity': serializer.toJson<int>(stockQuantity),
       'minStockAlert': serializer.toJson<int>(minStockAlert),
       'barcode': serializer.toJson<String?>(barcode),
+      'expiryDate': serializer.toJson<DateTime?>(expiryDate),
+      'unitName': serializer.toJson<String?>(unitName),
+      'secondaryUnitName': serializer.toJson<String?>(secondaryUnitName),
+      'secondaryUnitFactor': serializer.toJson<int?>(secondaryUnitFactor),
+      'secondaryUnitPrice': serializer.toJson<double?>(secondaryUnitPrice),
       'categoryId': serializer.toJson<int?>(categoryId),
       'categoryName': serializer.toJson<String?>(categoryName),
       'syncStatus': serializer.toJson<String>(syncStatus),
@@ -450,6 +625,11 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
     int? stockQuantity,
     int? minStockAlert,
     Value<String?> barcode = const Value.absent(),
+    Value<DateTime?> expiryDate = const Value.absent(),
+    Value<String?> unitName = const Value.absent(),
+    Value<String?> secondaryUnitName = const Value.absent(),
+    Value<int?> secondaryUnitFactor = const Value.absent(),
+    Value<double?> secondaryUnitPrice = const Value.absent(),
     Value<int?> categoryId = const Value.absent(),
     Value<String?> categoryName = const Value.absent(),
     String? syncStatus,
@@ -463,6 +643,17 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
     stockQuantity: stockQuantity ?? this.stockQuantity,
     minStockAlert: minStockAlert ?? this.minStockAlert,
     barcode: barcode.present ? barcode.value : this.barcode,
+    expiryDate: expiryDate.present ? expiryDate.value : this.expiryDate,
+    unitName: unitName.present ? unitName.value : this.unitName,
+    secondaryUnitName: secondaryUnitName.present
+        ? secondaryUnitName.value
+        : this.secondaryUnitName,
+    secondaryUnitFactor: secondaryUnitFactor.present
+        ? secondaryUnitFactor.value
+        : this.secondaryUnitFactor,
+    secondaryUnitPrice: secondaryUnitPrice.present
+        ? secondaryUnitPrice.value
+        : this.secondaryUnitPrice,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
     categoryName: categoryName.present ? categoryName.value : this.categoryName,
     syncStatus: syncStatus ?? this.syncStatus,
@@ -482,6 +673,19 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
           ? data.minStockAlert.value
           : this.minStockAlert,
       barcode: data.barcode.present ? data.barcode.value : this.barcode,
+      expiryDate: data.expiryDate.present
+          ? data.expiryDate.value
+          : this.expiryDate,
+      unitName: data.unitName.present ? data.unitName.value : this.unitName,
+      secondaryUnitName: data.secondaryUnitName.present
+          ? data.secondaryUnitName.value
+          : this.secondaryUnitName,
+      secondaryUnitFactor: data.secondaryUnitFactor.present
+          ? data.secondaryUnitFactor.value
+          : this.secondaryUnitFactor,
+      secondaryUnitPrice: data.secondaryUnitPrice.present
+          ? data.secondaryUnitPrice.value
+          : this.secondaryUnitPrice,
       categoryId: data.categoryId.present
           ? data.categoryId.value
           : this.categoryId,
@@ -506,6 +710,11 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
           ..write('stockQuantity: $stockQuantity, ')
           ..write('minStockAlert: $minStockAlert, ')
           ..write('barcode: $barcode, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('unitName: $unitName, ')
+          ..write('secondaryUnitName: $secondaryUnitName, ')
+          ..write('secondaryUnitFactor: $secondaryUnitFactor, ')
+          ..write('secondaryUnitPrice: $secondaryUnitPrice, ')
           ..write('categoryId: $categoryId, ')
           ..write('categoryName: $categoryName, ')
           ..write('syncStatus: $syncStatus, ')
@@ -524,6 +733,11 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
     stockQuantity,
     minStockAlert,
     barcode,
+    expiryDate,
+    unitName,
+    secondaryUnitName,
+    secondaryUnitFactor,
+    secondaryUnitPrice,
     categoryId,
     categoryName,
     syncStatus,
@@ -541,6 +755,11 @@ class ProductRow extends DataClass implements Insertable<ProductRow> {
           other.stockQuantity == this.stockQuantity &&
           other.minStockAlert == this.minStockAlert &&
           other.barcode == this.barcode &&
+          other.expiryDate == this.expiryDate &&
+          other.unitName == this.unitName &&
+          other.secondaryUnitName == this.secondaryUnitName &&
+          other.secondaryUnitFactor == this.secondaryUnitFactor &&
+          other.secondaryUnitPrice == this.secondaryUnitPrice &&
           other.categoryId == this.categoryId &&
           other.categoryName == this.categoryName &&
           other.syncStatus == this.syncStatus &&
@@ -556,6 +775,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
   final Value<int> stockQuantity;
   final Value<int> minStockAlert;
   final Value<String?> barcode;
+  final Value<DateTime?> expiryDate;
+  final Value<String?> unitName;
+  final Value<String?> secondaryUnitName;
+  final Value<int?> secondaryUnitFactor;
+  final Value<double?> secondaryUnitPrice;
   final Value<int?> categoryId;
   final Value<String?> categoryName;
   final Value<String> syncStatus;
@@ -570,6 +794,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
     this.stockQuantity = const Value.absent(),
     this.minStockAlert = const Value.absent(),
     this.barcode = const Value.absent(),
+    this.expiryDate = const Value.absent(),
+    this.unitName = const Value.absent(),
+    this.secondaryUnitName = const Value.absent(),
+    this.secondaryUnitFactor = const Value.absent(),
+    this.secondaryUnitPrice = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.categoryName = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -585,6 +814,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
     this.stockQuantity = const Value.absent(),
     this.minStockAlert = const Value.absent(),
     this.barcode = const Value.absent(),
+    this.expiryDate = const Value.absent(),
+    this.unitName = const Value.absent(),
+    this.secondaryUnitName = const Value.absent(),
+    this.secondaryUnitFactor = const Value.absent(),
+    this.secondaryUnitPrice = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.categoryName = const Value.absent(),
     required String syncStatus,
@@ -604,6 +838,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
     Expression<int>? stockQuantity,
     Expression<int>? minStockAlert,
     Expression<String>? barcode,
+    Expression<DateTime>? expiryDate,
+    Expression<String>? unitName,
+    Expression<String>? secondaryUnitName,
+    Expression<int>? secondaryUnitFactor,
+    Expression<double>? secondaryUnitPrice,
     Expression<int>? categoryId,
     Expression<String>? categoryName,
     Expression<String>? syncStatus,
@@ -619,6 +858,13 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
       if (stockQuantity != null) 'stock_quantity': stockQuantity,
       if (minStockAlert != null) 'min_stock_alert': minStockAlert,
       if (barcode != null) 'barcode': barcode,
+      if (expiryDate != null) 'expiry_date': expiryDate,
+      if (unitName != null) 'unit_name': unitName,
+      if (secondaryUnitName != null) 'secondary_unit_name': secondaryUnitName,
+      if (secondaryUnitFactor != null)
+        'secondary_unit_factor': secondaryUnitFactor,
+      if (secondaryUnitPrice != null)
+        'secondary_unit_price': secondaryUnitPrice,
       if (categoryId != null) 'category_id': categoryId,
       if (categoryName != null) 'category_name': categoryName,
       if (syncStatus != null) 'sync_status': syncStatus,
@@ -636,6 +882,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
     Value<int>? stockQuantity,
     Value<int>? minStockAlert,
     Value<String?>? barcode,
+    Value<DateTime?>? expiryDate,
+    Value<String?>? unitName,
+    Value<String?>? secondaryUnitName,
+    Value<int?>? secondaryUnitFactor,
+    Value<double?>? secondaryUnitPrice,
     Value<int?>? categoryId,
     Value<String?>? categoryName,
     Value<String>? syncStatus,
@@ -651,6 +902,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
       stockQuantity: stockQuantity ?? this.stockQuantity,
       minStockAlert: minStockAlert ?? this.minStockAlert,
       barcode: barcode ?? this.barcode,
+      expiryDate: expiryDate ?? this.expiryDate,
+      unitName: unitName ?? this.unitName,
+      secondaryUnitName: secondaryUnitName ?? this.secondaryUnitName,
+      secondaryUnitFactor: secondaryUnitFactor ?? this.secondaryUnitFactor,
+      secondaryUnitPrice: secondaryUnitPrice ?? this.secondaryUnitPrice,
       categoryId: categoryId ?? this.categoryId,
       categoryName: categoryName ?? this.categoryName,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -686,6 +942,21 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
     if (barcode.present) {
       map['barcode'] = Variable<String>(barcode.value);
     }
+    if (expiryDate.present) {
+      map['expiry_date'] = Variable<DateTime>(expiryDate.value);
+    }
+    if (unitName.present) {
+      map['unit_name'] = Variable<String>(unitName.value);
+    }
+    if (secondaryUnitName.present) {
+      map['secondary_unit_name'] = Variable<String>(secondaryUnitName.value);
+    }
+    if (secondaryUnitFactor.present) {
+      map['secondary_unit_factor'] = Variable<int>(secondaryUnitFactor.value);
+    }
+    if (secondaryUnitPrice.present) {
+      map['secondary_unit_price'] = Variable<double>(secondaryUnitPrice.value);
+    }
     if (categoryId.present) {
       map['category_id'] = Variable<int>(categoryId.value);
     }
@@ -715,6 +986,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductRow> {
           ..write('stockQuantity: $stockQuantity, ')
           ..write('minStockAlert: $minStockAlert, ')
           ..write('barcode: $barcode, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('unitName: $unitName, ')
+          ..write('secondaryUnitName: $secondaryUnitName, ')
+          ..write('secondaryUnitFactor: $secondaryUnitFactor, ')
+          ..write('secondaryUnitPrice: $secondaryUnitPrice, ')
           ..write('categoryId: $categoryId, ')
           ..write('categoryName: $categoryName, ')
           ..write('syncStatus: $syncStatus, ')
@@ -2102,6 +2378,11 @@ typedef $$ProductsTableTableCreateCompanionBuilder =
       Value<int> stockQuantity,
       Value<int> minStockAlert,
       Value<String?> barcode,
+      Value<DateTime?> expiryDate,
+      Value<String?> unitName,
+      Value<String?> secondaryUnitName,
+      Value<int?> secondaryUnitFactor,
+      Value<double?> secondaryUnitPrice,
       Value<int?> categoryId,
       Value<String?> categoryName,
       required String syncStatus,
@@ -2118,6 +2399,11 @@ typedef $$ProductsTableTableUpdateCompanionBuilder =
       Value<int> stockQuantity,
       Value<int> minStockAlert,
       Value<String?> barcode,
+      Value<DateTime?> expiryDate,
+      Value<String?> unitName,
+      Value<String?> secondaryUnitName,
+      Value<int?> secondaryUnitFactor,
+      Value<double?> secondaryUnitPrice,
       Value<int?> categoryId,
       Value<String?> categoryName,
       Value<String> syncStatus,
@@ -2171,6 +2457,31 @@ class $$ProductsTableTableFilterComposer
 
   ColumnFilters<String> get barcode => $composableBuilder(
     column: $table.barcode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unitName => $composableBuilder(
+    column: $table.unitName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get secondaryUnitName => $composableBuilder(
+    column: $table.secondaryUnitName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get secondaryUnitFactor => $composableBuilder(
+    column: $table.secondaryUnitFactor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get secondaryUnitPrice => $composableBuilder(
+    column: $table.secondaryUnitPrice,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2244,6 +2555,31 @@ class $$ProductsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get unitName => $composableBuilder(
+    column: $table.unitName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get secondaryUnitName => $composableBuilder(
+    column: $table.secondaryUnitName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get secondaryUnitFactor => $composableBuilder(
+    column: $table.secondaryUnitFactor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get secondaryUnitPrice => $composableBuilder(
+    column: $table.secondaryUnitPrice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get categoryId => $composableBuilder(
     column: $table.categoryId,
     builder: (column) => ColumnOrderings(column),
@@ -2301,6 +2637,29 @@ class $$ProductsTableTableAnnotationComposer
 
   GeneratedColumn<String> get barcode =>
       $composableBuilder(column: $table.barcode, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get unitName =>
+      $composableBuilder(column: $table.unitName, builder: (column) => column);
+
+  GeneratedColumn<String> get secondaryUnitName => $composableBuilder(
+    column: $table.secondaryUnitName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get secondaryUnitFactor => $composableBuilder(
+    column: $table.secondaryUnitFactor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get secondaryUnitPrice => $composableBuilder(
+    column: $table.secondaryUnitPrice,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get categoryId => $composableBuilder(
     column: $table.categoryId,
@@ -2360,6 +2719,11 @@ class $$ProductsTableTableTableManager
                 Value<int> stockQuantity = const Value.absent(),
                 Value<int> minStockAlert = const Value.absent(),
                 Value<String?> barcode = const Value.absent(),
+                Value<DateTime?> expiryDate = const Value.absent(),
+                Value<String?> unitName = const Value.absent(),
+                Value<String?> secondaryUnitName = const Value.absent(),
+                Value<int?> secondaryUnitFactor = const Value.absent(),
+                Value<double?> secondaryUnitPrice = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
                 Value<String?> categoryName = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
@@ -2374,6 +2738,11 @@ class $$ProductsTableTableTableManager
                 stockQuantity: stockQuantity,
                 minStockAlert: minStockAlert,
                 barcode: barcode,
+                expiryDate: expiryDate,
+                unitName: unitName,
+                secondaryUnitName: secondaryUnitName,
+                secondaryUnitFactor: secondaryUnitFactor,
+                secondaryUnitPrice: secondaryUnitPrice,
                 categoryId: categoryId,
                 categoryName: categoryName,
                 syncStatus: syncStatus,
@@ -2390,6 +2759,11 @@ class $$ProductsTableTableTableManager
                 Value<int> stockQuantity = const Value.absent(),
                 Value<int> minStockAlert = const Value.absent(),
                 Value<String?> barcode = const Value.absent(),
+                Value<DateTime?> expiryDate = const Value.absent(),
+                Value<String?> unitName = const Value.absent(),
+                Value<String?> secondaryUnitName = const Value.absent(),
+                Value<int?> secondaryUnitFactor = const Value.absent(),
+                Value<double?> secondaryUnitPrice = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
                 Value<String?> categoryName = const Value.absent(),
                 required String syncStatus,
@@ -2404,6 +2778,11 @@ class $$ProductsTableTableTableManager
                 stockQuantity: stockQuantity,
                 minStockAlert: minStockAlert,
                 barcode: barcode,
+                expiryDate: expiryDate,
+                unitName: unitName,
+                secondaryUnitName: secondaryUnitName,
+                secondaryUnitFactor: secondaryUnitFactor,
+                secondaryUnitPrice: secondaryUnitPrice,
                 categoryId: categoryId,
                 categoryName: categoryName,
                 syncStatus: syncStatus,

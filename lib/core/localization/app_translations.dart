@@ -543,6 +543,100 @@ class AppTranslations extends Translations {
     'confirm_return_button': 'تأكيد الإرجاع',
     'return_select_items_error': 'يرجى تحديد كمية لصنف واحد على الأقل للإرجاع.',
     'invoice_return_success': 'تم إرجاع الأصناف وتحديث المخزون والفاتورة بنجاح.',
+
+    // v3.0 Batch 3A — Shifts, Expiry Dates, Multi-Unit & Offline Purchases/Expenses
+    'shifts_title': 'الورديات والصندوق',
+    'shift_label': 'وردية',
+    'shift_no_open_title': 'لا توجد وردية مفتوحة حالياً',
+    'shift_no_open_subtitle':
+        'افتح وردية جديدة لتسجيل الرصيد الافتتاحي ومتابعة حركة الصندوق ومطابقة الجرد عند الإقفال.',
+    'open_new_shift_button': 'فتح وردية جديدة',
+    'shift_open_badge': 'وردية مفتوحة',
+    'shift_opening_balance': 'الرصيد الافتتاحي',
+    'shift_debt_collections': 'تحصيل الديون',
+    'shift_cash_refunds': 'المرتجعات النقدية',
+    'shift_expected_cash': 'الرصيد المتوقع في الدرج',
+    'shift_actual_cash': 'المبلغ الفعلي في الدرج',
+    'shift_difference_label': 'الفرق (المطابقة)',
+    'close_shift_z_report_button': 'إقفال الصندوق (تقرير Z)',
+    'confirm_close_shift_button': 'تأكيد إقفال الصندوق',
+    'shift_z_report_result_title': 'نتيجة إقفال الصندوق',
+    'shift_status_balanced': 'مطابق تماماً',
+    'shift_status_surplus': 'زيادة في الصندوق',
+    'shift_status_shortage': 'عجز في الصندوق',
+    'shift_history_section': 'سجل الورديات السابقة',
+    'shift_no_history': 'لا توجد ورديات مغلقة في هذه الفترة بعد.',
+    'shifts_offline_notice': 'يرجى الاتصال بالإنترنت لإدارة الورديات وإقفال الصندوق.',
+    'shift_opened_success': 'تم فتح الوردية بنجاح.',
+    'shift_closed_success': 'تم إقفال الصندوق وحفظ التقرير بنجاح.',
+    'val_opening_balance_invalid': 'يرجى إدخال رصيد افتتاحي صحيح (صفر أو أكثر).',
+    'val_actual_cash_invalid': 'يرجى إدخال المبلغ الفعلي بشكل صحيح (صفر أو أكثر).',
+
+    'expiry_date_optional_label': 'تاريخ الانتهاء (اختياري)',
+    'expiry_date_pick_hint': 'اضغط لاختيار تاريخ الانتهاء',
+    'expiring_soon_filter': 'قريبة الانتهاء',
+    'expiring_soon_title': 'قريبة الانتهاء',
+    'expiring_soon_sheet_title': 'منتجات قريبة الانتهاء أو منتهية',
+    'no_expiring_soon_items': 'ممتاز! لا توجد منتجات منتهية أو قريبة الانتهاء.',
+    'product_expired_badge': 'منتهي الصلاحية',
+    'product_expiring_days_badge': 'ينتهي خلال @days يوم',
+    'units_section_title': 'الوحدات (مثل حبة / كرتون)',
+    'base_unit_name_label': 'الوحدة الأساسية',
+    'base_unit_name_hint': 'مثال: حبة',
+    'secondary_unit_name_label': 'الوحدة الكبرى',
+    'secondary_unit_name_hint': 'مثال: كرتون',
+    'secondary_unit_factor_label': 'العدد في الوحدة الكبرى',
+    'secondary_unit_price_label': 'سعر الوحدة الكبرى',
+    'val_secondary_factor_invalid': 'يجب أن يكون العدد أكبر من 1.',
+    'unit_base_default': 'حبة',
+
+    'purchase_saved_offline':
+        'تم حفظ فاتورة المشتريات وتحديث المخزون على جهازك، وستُرفع تلقائياً عند عودة الإنترنت.',
+    'expense_saved_offline':
+        'تم حفظ المصروف على جهازك وسيُرفع تلقائياً عند عودة الإنترنت.',
+
+    // v3.0 Batch 3B — Thermal Printer, Excel Export & Tablet POS Split View
+    'thermal_printer_title': 'الطابعة الحرارية',
+    'thermal_print_button': 'طباعة حرارية',
+    'printer_paper_width_title': 'عرض ورق الطباعة',
+    'printer_paper_58mm': '58 ملم (صغير)',
+    'printer_paper_80mm': '80 ملم (عريض)',
+    'printer_default_section': 'الطابعة الافتراضية',
+    'printer_remove_default': 'إزالة',
+    'printer_none_selected':
+        'لم يتم اختيار طابعة افتراضية بعد. اضغط على «تحديث» لاختيار طابعتك المقترنة بالبلوتوث.',
+    'printer_paired_section': 'الطابعات المقترنة عبر البلوتوث',
+    'printer_refresh_devices': 'تحديث',
+    'printer_scan_hint':
+        'تأكد من إقران الطابعة الحرارية من إعدادات البلوتوث في جهازك ثم اضغط على «تحديث».',
+    'printer_choose_button': 'اختيار',
+    'printer_selected_badge': 'مختارة',
+    'printer_test_receipt_button': 'طباعة إيصال تجريبي',
+    'printer_test_sample_item': 'منتج تجريبي للطباعة',
+    'printer_saved_success': 'تم حفظ الطابعة "@name" كطابعة افتراضية بنجاح.',
+    'printer_print_success': 'تم إرسال الإيصال إلى الطابعة بنجاح.',
+    'printer_select_first_notice':
+        'يرجى اختيار طابعة حرارية افتراضية أولاً من شاشة الطابعة.',
+    'printer_permission_denied':
+        'يرجى منح إذن البلوتوث للتمكن من الاتصال بالطابعة الحرارية.',
+    'printer_bluetooth_off':
+        'البلوتوث متوقف حالياً. يرجى تشغيل البلوتوث والمحاولة مرة أخرى.',
+    'printer_no_paired_devices':
+        'لم يتم العثور على طابعات مقترنة. قم بإقران الطابعة من إعدادات الجهاز أولاً.',
+    'printer_connection_failed':
+        'تعذر الاتصال بالطابعة. تأكد من تشغيل الطابعة وقربها من الجهاز.',
+    'printer_print_failed': 'تعذر إتمام الطباعة. يرجى المحاولة مرة أخرى.',
+
+    'export_report_pdf': 'تصدير PDF',
+    'export_report_excel': 'تصدير Excel',
+    'report_excel_metric_col': 'البند المالي',
+    'report_excel_value_col': 'القيمة',
+    'report_excel_invoices_count': 'عدد الفواتير',
+    'report_excel_export_failed':
+        'تعذر إنشاء ملف Excel حالياً. يرجى المحاولة مرة أخرى.',
+
+    'pos_cart_empty_hint':
+        'اضغط على أي منتج من القائمة لإضافته فوراً إلى سلة البيع.',
   };
 
   static const Map<String, String> _en = {
@@ -1103,5 +1197,103 @@ class AppTranslations extends Translations {
         'Please select a quantity for at least one item to return.',
     'invoice_return_success':
         'Items returned and inventory & invoice updated successfully.',
+
+    // v3.0 Batch 3A — Shifts, Expiry Dates, Multi-Unit & Offline Purchases/Expenses
+    'shifts_title': 'Shifts & Cash Drawer',
+    'shift_label': 'Shift',
+    'shift_no_open_title': 'No Open Shift Right Now',
+    'shift_no_open_subtitle':
+        'Open a new shift to record your opening drawer balance and reconcile cash accurately when closing.',
+    'open_new_shift_button': 'Open New Shift',
+    'shift_open_badge': 'Open Shift',
+    'shift_opening_balance': 'Opening Balance',
+    'shift_debt_collections': 'Debt Collections',
+    'shift_cash_refunds': 'Cash Refunds',
+    'shift_expected_cash': 'Expected Cash in Drawer',
+    'shift_actual_cash': 'Actual Cash in Drawer',
+    'shift_difference_label': 'Difference',
+    'close_shift_z_report_button': 'Close Drawer (Z-Report)',
+    'confirm_close_shift_button': 'Confirm Close Shift',
+    'shift_z_report_result_title': 'Drawer Reconciliation Result',
+    'shift_status_balanced': 'Balanced',
+    'shift_status_surplus': 'Cash Surplus',
+    'shift_status_shortage': 'Cash Shortage',
+    'shift_history_section': 'Previous Shifts',
+    'shift_no_history': 'No closed shifts found for this period yet.',
+    'shifts_offline_notice':
+        'Please connect to the internet to manage shifts and cash drawer.',
+    'shift_opened_success': 'Shift opened successfully.',
+    'shift_closed_success': 'Shift closed and report saved successfully.',
+    'val_opening_balance_invalid':
+        'Please enter a valid opening balance (zero or more).',
+    'val_actual_cash_invalid':
+        'Please enter a valid actual cash amount (zero or more).',
+
+    'expiry_date_optional_label': 'Expiry Date (Optional)',
+    'expiry_date_pick_hint': 'Tap to select expiry date',
+    'expiring_soon_filter': 'Expiring Soon',
+    'expiring_soon_title': 'Expiring Soon',
+    'expiring_soon_sheet_title': 'Expired & Expiring Soon Products',
+    'no_expiring_soon_items':
+        'Great! No expired or soon-to-expire products found.',
+    'product_expired_badge': 'Expired',
+    'product_expiring_days_badge': 'Expires in @days d',
+    'units_section_title': 'Units (e.g., Piece / Carton)',
+    'base_unit_name_label': 'Base Unit',
+    'base_unit_name_hint': 'e.g., Piece',
+    'secondary_unit_name_label': 'Bulk Unit',
+    'secondary_unit_name_hint': 'e.g., Carton',
+    'secondary_unit_factor_label': 'Units per Bulk Pack',
+    'secondary_unit_price_label': 'Bulk Unit Price',
+    'val_secondary_factor_invalid': 'Factor must be greater than 1.',
+    'unit_base_default': 'Piece',
+
+    'purchase_saved_offline':
+        'Purchase saved and local inventory updated; it will upload automatically when online.',
+    'expense_saved_offline':
+        'Expense saved on this device and will upload automatically when online.',
+
+    // v3.0 Batch 3B — Thermal Printer, Excel Export & Tablet POS Split View
+    'thermal_printer_title': 'Thermal Printer',
+    'thermal_print_button': 'Thermal Print',
+    'printer_paper_width_title': 'Receipt Paper Width',
+    'printer_paper_58mm': '58 mm (Compact)',
+    'printer_paper_80mm': '80 mm (Wide)',
+    'printer_default_section': 'Default Printer',
+    'printer_remove_default': 'Remove',
+    'printer_none_selected':
+        'No default printer selected yet. Tap Refresh to choose your paired Bluetooth printer.',
+    'printer_paired_section': 'Paired Bluetooth Printers',
+    'printer_refresh_devices': 'Refresh',
+    'printer_scan_hint':
+        'Make sure your thermal printer is paired in device Bluetooth settings, then tap Refresh.',
+    'printer_choose_button': 'Select',
+    'printer_selected_badge': 'Selected',
+    'printer_test_receipt_button': 'Print Test Receipt',
+    'printer_test_sample_item': 'Sample Test Item',
+    'printer_saved_success': 'Saved "@name" as your default printer.',
+    'printer_print_success': 'Receipt sent to the thermal printer successfully.',
+    'printer_select_first_notice':
+        'Please select a default thermal printer first.',
+    'printer_permission_denied':
+        'Please allow Bluetooth permission to connect to your thermal printer.',
+    'printer_bluetooth_off':
+        'Bluetooth is currently off. Please turn on Bluetooth and try again.',
+    'printer_no_paired_devices':
+        'No paired printers found. Pair your printer in device settings first.',
+    'printer_connection_failed':
+        'Could not connect to the printer. Make sure it is powered on and nearby.',
+    'printer_print_failed': 'Could not complete printing. Please try again.',
+
+    'export_report_pdf': 'Export PDF',
+    'export_report_excel': 'Export Excel',
+    'report_excel_metric_col': 'Financial Metric',
+    'report_excel_value_col': 'Value',
+    'report_excel_invoices_count': 'Invoices Count',
+    'report_excel_export_failed':
+        'Could not generate the Excel report. Please try again.',
+
+    'pos_cart_empty_hint':
+        'Tap any product from the list to add it to the sales cart immediately.',
   };
 }

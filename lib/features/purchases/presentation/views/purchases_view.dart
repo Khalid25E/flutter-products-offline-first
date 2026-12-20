@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../products/data/models/product_model.dart';
 import '../../../products/presentation/controllers/product_controller.dart';
 import '../../data/models/purchase_model.dart';
@@ -37,7 +38,26 @@ class PurchasesView extends GetView<PurchaseController> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('purchases_title'.tr)),
+      appBar: AppBar(
+        title: Text('purchases_title'.tr),
+        actions: [
+          Obx(
+            () => IconButton(
+              tooltip: 'sync_button'.tr,
+              onPressed: controller.isSyncing.value
+                  ? null
+                  : () => controller.syncPending(showFeedback: true),
+              icon: controller.isSyncing.value
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync_rounded),
+            ),
+          ),
+        ],
+      ),
       body: Obx(() {
         return Column(
           children: [
@@ -200,12 +220,39 @@ class PurchasesView extends GetView<PurchaseController> {
                       ),
                     ],
                   ),
-                  Text(
-                    '${purchase.displayNumber} • ${_fmtDate(purchase.createdAt)}',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        '${purchase.displayNumber} • ${_fmtDate(purchase.createdAt)}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (purchase.isPendingSync) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.warningColor.withValues(
+                              alpha: 0.14,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'badge_pending_create'.tr,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.warningColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   if (purchase.items.isNotEmpty) ...[
                     const Divider(height: 18),
@@ -268,7 +315,7 @@ class PurchasesView extends GetView<PurchaseController> {
       ),
     );
     if (confirmed == true) {
-      await controller.deletePurchase(purchase.id);
+      await controller.deletePurchase(purchase);
     }
   }
 

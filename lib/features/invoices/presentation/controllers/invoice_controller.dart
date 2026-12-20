@@ -3,11 +3,13 @@ import 'package:get/get.dart';
 
 import '../../../../core/network/api_error_handler.dart';
 import '../../../../core/network/network_service.dart';
+import '../../../../core/routes/app_routes.dart';
 import '../../../../core/services/invoice_pdf_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/storage/token_storage_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
+import '../../../printer/data/services/thermal_printer_service.dart';
 import '../../../products/presentation/controllers/product_controller.dart';
 import '../../data/models/invoice_model.dart';
 import '../../data/repositories/invoice_repository.dart';
@@ -295,6 +297,35 @@ class InvoiceController extends GetxController {
       );
     } catch (_) {
       _showError('pdf_share_failed'.tr);
+    }
+  }
+
+  Future<void> printInvoiceThermally(InvoiceModel invoice) async {
+    final service = Get.isRegistered<ThermalPrinterService>()
+        ? Get.find<ThermalPrinterService>()
+        : Get.put<ThermalPrinterService>(
+            ThermalPrinterService(),
+            permanent: true,
+          );
+    final status = await service.printInvoice(
+      invoice: invoice,
+      storeName: storeName,
+      currency: currency,
+    );
+    switch (status) {
+      case ThermalPrintStatus.success:
+        _showSuccess('printer_print_success'.tr);
+      case ThermalPrintStatus.noPrinterConfigured:
+        _showError('printer_select_first_notice'.tr);
+        Get.toNamed(AppRoutes.printer);
+      case ThermalPrintStatus.permissionDenied:
+        _showError('printer_permission_denied'.tr);
+      case ThermalPrintStatus.bluetoothDisabled:
+        _showError('printer_bluetooth_off'.tr);
+      case ThermalPrintStatus.connectionFailed:
+        _showError('printer_connection_failed'.tr);
+      case ThermalPrintStatus.printFailed:
+        _showError('printer_print_failed'.tr);
     }
   }
 

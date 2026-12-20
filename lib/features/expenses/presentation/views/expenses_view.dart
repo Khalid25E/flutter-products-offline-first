@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../data/models/expense_model.dart';
 import '../controllers/expense_controller.dart';
 
@@ -35,7 +36,26 @@ class ExpensesView extends GetView<ExpenseController> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('expenses_title'.tr)),
+      appBar: AppBar(
+        title: Text('expenses_title'.tr),
+        actions: [
+          Obx(
+            () => IconButton(
+              tooltip: 'sync_button'.tr,
+              onPressed: controller.isSyncing.value
+                  ? null
+                  : () => controller.syncPending(showFeedback: true),
+              icon: controller.isSyncing.value
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync_rounded),
+            ),
+          ),
+        ],
+      ),
       body: Obx(() {
         return Column(
           children: [
@@ -172,12 +192,39 @@ class ExpensesView extends GetView<ExpenseController> {
                 expense.title,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              subtitle: Text(
-                [
-                  if (expense.category != null && expense.category!.isNotEmpty)
-                    expense.category!,
-                  _fmtDate(expense.expenseDate),
-                ].join(' • '),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      if (expense.category != null &&
+                          expense.category!.isNotEmpty)
+                        expense.category!,
+                      _fmtDate(expense.expenseDate),
+                    ].join(' • '),
+                  ),
+                  if (expense.isPendingSync) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.warningColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'badge_pending_create'.tr,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.warningColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -235,7 +282,7 @@ class ExpensesView extends GetView<ExpenseController> {
       ),
     );
     if (confirmed == true) {
-      await controller.deleteExpense(expense.id);
+      await controller.deleteExpense(expense);
     }
   }
 

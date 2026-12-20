@@ -21,16 +21,36 @@ class PosCartItem {
   const PosCartItem({
     required this.product,
     required this.quantity,
+    this.useSecondaryUnit = false,
   });
 
   final ProductModel product;
   final int quantity;
+  final bool useSecondaryUnit;
 
-  double get lineTotal => product.price * quantity;
+  bool get isSecondary => useSecondaryUnit && product.hasSecondaryUnit;
+
+  String get cartKey => '${product.localId}_${isSecondary ? 'sec' : 'base'}';
+
+  int get unitFactor => isSecondary ? product.secondaryUnitFactor! : 1;
+
+  int get effectiveBaseQuantity => quantity * unitFactor;
+
+  double get effectiveUnitPrice =>
+      isSecondary ? product.secondaryUnitPrice! : product.price;
+
+  double get lineTotal => effectiveUnitPrice * quantity;
+
+  String get unitLabel => isSecondary
+      ? product.secondaryUnitName!.trim()
+      : (product.effectiveBaseUnitName.isNotEmpty
+            ? product.effectiveBaseUnitName
+            : 'unit_base_default'.tr);
 
   PosCartItem copyWith({int? quantity}) => PosCartItem(
     product: product,
     quantity: quantity ?? this.quantity,
+    useSecondaryUnit: useSecondaryUnit,
   );
 }
 
@@ -199,44 +219,66 @@ class PosController extends GetxController {
     }
   }
 
-  bool addToCart(ProductModel product) {
+  int baseUnitsInCartFor(String productLocalId) {
+    return cartItems
+        .where((item) => item.product.localId == productLocalId)
+        .fold<int>(0, (sum, item) => sum + item.effectiveBaseQuantity);
+  }
+
+  bool addToCart(ProductModel product, {bool useSecondaryUnit = false}) {
     if (product.stockQuantity <= 0) {
       _showError('out_of_stock_error'.tr);
       return false;
     }
 
-    final index = cartItems.indexWhere(
-      (item) => item.product.localId == product.localId,
-    );
+    final effectiveSecondary = useSecondaryUnit && product.hasSecondaryUnit;
+    final unitsNeeded = effectiveSecondary ? product.secondaryUnitFactor! : 1;
+    final alreadyInCartBaseUnits = baseUnitsInCartFor(product.localId);
+
+    if (alreadyInCartBaseUnits + unitsNeeded > product.stockQuantity) {
+      _showError(
+        'max_stock_reached_error'.trParams({
+          'qty': '${product.stockQuantity}',
+        }),
+      );
+      return false;
+    }
+
+    final targetKey =
+        '${product.localId}_${effectiveSecondary ? 'sec' : 'base'}';
+    final index = cartItems.indexWhere((item) => item.cartKey == targetKey);
     if (index != -1) {
       final currentQty = cartItems[index].quantity;
-      if (currentQty >= product.stockQuantity) {
-        _showError(
-          'max_stock_reached_error'.trParams({
-            'qty': '${product.stockQuantity}',
-          }),
-        );
-        return false;
-      }
-      cartItems[index] = cartItems[index].copyWith(
-        quantity: currentQty + 1,
-      );
+      cartItems[index] = cartItems[index].copyWith(quantity: currentQty + 1);
     } else {
-      cartItems.add(PosCartItem(product: product, quantity: 1));
+      cartItems.add(
+        PosCartItem(
+          product: product,
+          quantity: 1,
+          useSecondaryUnit: effectiveSecondary,
+        ),
+      );
     }
     HapticFeedback.lightImpact();
     return true;
   }
 
-  bool incrementQuantity(String localId) {
-    final index = cartItems.indexWhere((e) => e.product.localId == localId);
+  int _findCartIndex(String keyOrLocalId) {
+    final byKey = cartItems.indexWhere((e) => e.cartKey == keyOrLocalId);
+    if (byKey != -1) return byKey;
+    return cartItems.indexWhere((e) => e.product.localId == keyOrLocalId);
+  }
+
+  bool incrementQuantity(String keyOrLocalId) {
+    final index = _findCartIndex(keyOrLocalId);
     if (index == -1) return false;
     final current = cartItems[index];
     if (current.product.stockQuantity <= 0) {
       _showError('out_of_stock_error'.tr);
       return false;
     }
-    if (current.quantity >= current.product.stockQuantity) {
+    final alreadyUsedBase = baseUnitsInCartFor(current.product.localId);
+    if (alreadyUsedBase + current.unitFactor > current.product.stockQuantity) {
       _showError(
         'max_stock_reached_error'.trParams({
           'qty': '${current.product.stockQuantity}',
@@ -244,14 +286,12 @@ class PosController extends GetxController {
       );
       return false;
     }
-    cartItems[index] = current.copyWith(
-      quantity: current.quantity + 1,
-    );
+    cartItems[index] = current.copyWith(quantity: current.quantity + 1);
     return true;
   }
 
-  void decrementQuantity(String localId) {
-    final index = cartItems.indexWhere((e) => e.product.localId == localId);
+  void decrementQuantity(String keyOrLocalId) {
+    final index = _findCartIndex(keyOrLocalId);
     if (index == -1) return;
     final current = cartItems[index];
     if (current.quantity <= 1) {
@@ -261,8 +301,11 @@ class PosController extends GetxController {
     }
   }
 
-  void removeFromCart(String localId) {
-    cartItems.removeWhere((e) => e.product.localId == localId);
+  void removeFromCart(String keyOrLocalId) {
+    final index = _findCartIndex(keyOrLocalId);
+    if (index != -1) {
+      cartItems.removeAt(index);
+    }
   }
 
   void clearCart() {
@@ -292,12 +335,17 @@ class PosController extends GetxController {
   Future<InvoiceCreateResult?> checkout() async {
     if (cartItems.isEmpty || isCheckingOut.value) return null;
 
+    final baseUsageByProduct = <String, int>{};
     for (final item in cartItems) {
       if (item.product.stockQuantity <= 0) {
         _showError('out_of_stock_error'.tr);
         return null;
       }
-      if (item.quantity > item.product.stockQuantity) {
+      final nextUsage =
+          (baseUsageByProduct[item.product.localId] ?? 0) +
+          item.effectiveBaseQuantity;
+      baseUsageByProduct[item.product.localId] = nextUsage;
+      if (nextUsage > item.product.stockQuantity) {
         _showError(
           'max_stock_reached_error'.trParams({
             'qty': '${item.product.stockQuantity}',
@@ -319,9 +367,11 @@ class PosController extends GetxController {
           .map(
             (e) => InvoiceItemModel(
               productId: e.product.serverId,
-              productName: e.product.name,
-              quantity: e.quantity,
-              unitPrice: e.product.price,
+              productName: e.isSecondary
+                  ? '${e.product.name} (${e.product.secondaryUnitName})'
+                  : e.product.name,
+              quantity: e.effectiveBaseQuantity,
+              unitPrice: e.lineTotal / e.effectiveBaseQuantity,
               unitCostPrice: e.product.costPrice,
               lineTotal: e.lineTotal,
             ),
@@ -346,12 +396,10 @@ class PosController extends GetxController {
       final notif = Get.isRegistered<NotificationService>()
           ? Get.find<NotificationService>()
           : null;
-      for (final cartItem in cartItems) {
-        final stored = await _productLocalSource.getByLocalId(
-          cartItem.product.localId,
-        );
+      for (final entry in baseUsageByProduct.entries) {
+        final stored = await _productLocalSource.getByLocalId(entry.key);
         if (stored != null) {
-          final nextQty = (stored.stockQuantity - cartItem.quantity).clamp(
+          final nextQty = (stored.stockQuantity - entry.value).clamp(
             0,
             2147483647,
           );

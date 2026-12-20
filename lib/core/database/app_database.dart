@@ -13,6 +13,11 @@ class ProductsTable extends Table {
   IntColumn get stockQuantity => integer().withDefault(const Constant(0))();
   IntColumn get minStockAlert => integer().withDefault(const Constant(5))();
   TextColumn get barcode => text().nullable()();
+  DateTimeColumn get expiryDate => dateTime().nullable()();
+  TextColumn get unitName => text().nullable()();
+  TextColumn get secondaryUnitName => text().nullable()();
+  IntColumn get secondaryUnitFactor => integer().nullable()();
+  RealColumn get secondaryUnitPrice => real().nullable()();
   IntColumn get categoryId => integer().nullable()();
   TextColumn get categoryName => text().nullable()();
   TextColumn get syncStatus => text()();
@@ -63,7 +68,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -82,6 +87,13 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await m.createTable(localInvoicesTable);
+      }
+      if (from < 4) {
+        await m.addColumn(productsTable, productsTable.expiryDate);
+        await m.addColumn(productsTable, productsTable.unitName);
+        await m.addColumn(productsTable, productsTable.secondaryUnitName);
+        await m.addColumn(productsTable, productsTable.secondaryUnitFactor);
+        await m.addColumn(productsTable, productsTable.secondaryUnitPrice);
       }
     },
   );

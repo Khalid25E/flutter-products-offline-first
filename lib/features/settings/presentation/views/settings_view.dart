@@ -121,6 +121,16 @@ class SettingsView extends GetView<SettingsController> {
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Get.toNamed(AppRoutes.invoices),
                   ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.point_of_sale_rounded,
+                      color: colorScheme.secondary,
+                    ),
+                    title: Text('shifts_title'.tr),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Get.toNamed(AppRoutes.shifts),
+                  ),
                   Obx(() {
                     if (!controller.canSellOnCreditObs.value) {
                       return const SizedBox.shrink();
@@ -192,6 +202,16 @@ class SettingsView extends GetView<SettingsController> {
                       onTap: () => Get.toNamed(AppRoutes.categories),
                     ),
                   ],
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.print_outlined,
+                      color: colorScheme.primary,
+                    ),
+                    title: Text('thermal_printer_title'.tr),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Get.toNamed(AppRoutes.printer),
+                  ),
                   const Divider(height: 1),
                   ListTile(
                     leading: Icon(

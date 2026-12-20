@@ -9,6 +9,7 @@ import '../../../categories/presentation/bindings/category_binding.dart';
 import '../../../customers/data/repositories/customer_repository.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
+import '../../../expenses/data/repositories/expense_repository.dart';
 import '../../../invoices/data/datasources/invoice_local_source.dart';
 import '../../../invoices/data/repositories/invoice_repository.dart';
 import '../../../invoices/presentation/controllers/invoice_controller.dart';
@@ -16,6 +17,7 @@ import '../../../pos/presentation/controllers/pos_controller.dart';
 import '../../../products/data/datasources/product_local_source.dart';
 import '../../../products/data/repositories/product_repository.dart';
 import '../../../products/presentation/bindings/product_binding.dart';
+import '../../../purchases/data/repositories/purchase_repository.dart';
 import '../../../settings/data/repositories/store_settings_repository.dart';
 import '../../../settings/presentation/controllers/settings_controller.dart';
 import '../controllers/main_shell_controller.dart';
@@ -64,6 +66,18 @@ class MainShellBinding extends Bindings {
     if (!Get.isRegistered<CustomerRepository>()) {
       Get.lazyPut<CustomerRepository>(
         () => CustomerRepository(dioClient: Get.find<DioClient>()),
+      );
+    }
+
+    if (!Get.isRegistered<PurchaseRepository>()) {
+      Get.lazyPut<PurchaseRepository>(
+        () => PurchaseRepository(dioClient: Get.find<DioClient>()),
+      );
+    }
+
+    if (!Get.isRegistered<ExpenseRepository>()) {
+      Get.lazyPut<ExpenseRepository>(
+        () => ExpenseRepository(dioClient: Get.find<DioClient>()),
       );
     }
 

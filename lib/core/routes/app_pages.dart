@@ -19,6 +19,10 @@ import '../../features/invoices/data/repositories/invoice_repository.dart';
 import '../../features/invoices/presentation/controllers/invoice_controller.dart';
 import '../../features/invoices/presentation/views/invoices_view.dart';
 import '../../features/notifications/presentation/views/notification_center_view.dart';
+import '../../features/printer/data/services/thermal_printer_service.dart';
+import '../../features/printer/presentation/controllers/thermal_printer_controller.dart';
+import '../../features/printer/presentation/views/thermal_printer_view.dart';
+import '../../features/products/data/datasources/product_local_source.dart';
 import '../../features/products/presentation/bindings/product_binding.dart';
 import '../../features/products/presentation/views/products_view.dart';
 import '../../features/purchases/data/repositories/purchase_repository.dart';
@@ -26,6 +30,9 @@ import '../../features/purchases/presentation/controllers/purchase_controller.da
 import '../../features/purchases/presentation/views/purchases_view.dart';
 import '../../features/reports/presentation/controllers/report_controller.dart';
 import '../../features/reports/presentation/views/reports_view.dart';
+import '../../features/shifts/data/repositories/shift_repository.dart';
+import '../../features/shifts/presentation/controllers/shift_controller.dart';
+import '../../features/shifts/presentation/views/shifts_view.dart';
 import '../../features/shell/presentation/bindings/main_shell_binding.dart';
 import '../../features/shell/presentation/views/main_shell_view.dart';
 import '../../features/staff/data/repositories/staff_repository.dart';
@@ -124,13 +131,17 @@ class AppPages {
       name: AppRoutes.purchases,
       page: () => const PurchasesView(),
       binding: BindingsBuilder(() {
-        Get.lazyPut<PurchaseRepository>(
-          () => PurchaseRepository(dioClient: Get.find<DioClient>()),
-        );
+        if (!Get.isRegistered<PurchaseRepository>()) {
+          Get.lazyPut<PurchaseRepository>(
+            () => PurchaseRepository(dioClient: Get.find<DioClient>()),
+          );
+        }
         Get.lazyPut<PurchaseController>(
           () => PurchaseController(
             repository: Get.find<PurchaseRepository>(),
             tokenStorage: Get.find<TokenStorageService>(),
+            network: Get.find<NetworkService>(),
+            productLocalSource: Get.find<ProductLocalSource>(),
           ),
         );
       }),
@@ -140,13 +151,16 @@ class AppPages {
       name: AppRoutes.expenses,
       page: () => const ExpensesView(),
       binding: BindingsBuilder(() {
-        Get.lazyPut<ExpenseRepository>(
-          () => ExpenseRepository(dioClient: Get.find<DioClient>()),
-        );
+        if (!Get.isRegistered<ExpenseRepository>()) {
+          Get.lazyPut<ExpenseRepository>(
+            () => ExpenseRepository(dioClient: Get.find<DioClient>()),
+          );
+        }
         Get.lazyPut<ExpenseController>(
           () => ExpenseController(
             repository: Get.find<ExpenseRepository>(),
             tokenStorage: Get.find<TokenStorageService>(),
+            network: Get.find<NetworkService>(),
           ),
         );
       }),
@@ -215,6 +229,44 @@ class AppPages {
             network: Get.find<NetworkService>(),
           ),
         );
+      }),
+      middlewares: [AuthGuardMiddleware()],
+    ),
+    GetPage(
+      name: AppRoutes.shifts,
+      page: () => const ShiftsView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<ShiftRepository>(
+          () => ShiftRepository(dioClient: Get.find<DioClient>()),
+        );
+        Get.lazyPut<ShiftController>(
+          () => ShiftController(
+            repository: Get.find<ShiftRepository>(),
+            tokenStorage: Get.find<TokenStorageService>(),
+            network: Get.find<NetworkService>(),
+          ),
+        );
+      }),
+      middlewares: [AuthGuardMiddleware()],
+    ),
+    GetPage(
+      name: AppRoutes.printer,
+      page: () => const ThermalPrinterView(),
+      binding: BindingsBuilder(() {
+        if (!Get.isRegistered<ThermalPrinterService>()) {
+          Get.put<ThermalPrinterService>(
+            ThermalPrinterService(),
+            permanent: true,
+          );
+        }
+        if (!Get.isRegistered<ThermalPrinterController>()) {
+          Get.lazyPut<ThermalPrinterController>(
+            () => ThermalPrinterController(
+              service: Get.find<ThermalPrinterService>(),
+              tokenStorage: Get.find<TokenStorageService>(),
+            ),
+          );
+        }
       }),
       middlewares: [AuthGuardMiddleware()],
     ),

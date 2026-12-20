@@ -163,6 +163,11 @@ class ProductRepository {
     int stockQuantity = 0,
     int minStockAlert = 5,
     String? barcode,
+    DateTime? expiryDate,
+    String? unitName,
+    String? secondaryUnitName,
+    int? secondaryUnitFactor,
+    double? secondaryUnitPrice,
     int? categoryId,
     String? categoryName,
     required bool isOnline,
@@ -175,6 +180,11 @@ class ProductRepository {
       stockQuantity: stockQuantity,
       minStockAlert: minStockAlert,
       barcode: barcode,
+      expiryDate: expiryDate,
+      unitName: unitName,
+      secondaryUnitName: secondaryUnitName,
+      secondaryUnitFactor: secondaryUnitFactor,
+      secondaryUnitPrice: secondaryUnitPrice,
       categoryId: categoryId,
       categoryName: categoryName,
     );
@@ -235,6 +245,14 @@ class ProductRepository {
     int? newMinStockAlert,
     String? newBarcode,
     bool updateBarcode = false,
+    DateTime? newExpiryDate,
+    bool updateExpiryDate = false,
+    String? newUnitName,
+    bool updateUnitName = false,
+    String? newSecondaryUnitName,
+    int? newSecondaryUnitFactor,
+    double? newSecondaryUnitPrice,
+    bool updateSecondaryUnit = false,
     int? newCategoryId,
     String? newCategoryName,
     bool updateCategory = false,
@@ -247,6 +265,16 @@ class ProductRepository {
         : SyncStatus.pendingUpdate;
 
     final cleanedBarcode = newBarcode?.trim();
+    final cleanedUnitName = newUnitName?.trim();
+    final cleanedSecName = newSecondaryUnitName?.trim();
+    final hasValidSec =
+        cleanedSecName != null &&
+        cleanedSecName.isNotEmpty &&
+        newSecondaryUnitFactor != null &&
+        newSecondaryUnitFactor > 1 &&
+        newSecondaryUnitPrice != null &&
+        newSecondaryUnitPrice > 0;
+
     final updatedLocal = product.copyWith(
       name: newName.trim(),
       price: newPrice,
@@ -256,6 +284,22 @@ class ProductRepository {
       barcode: updateBarcode ? cleanedBarcode : product.barcode,
       clearBarcode:
           updateBarcode && (cleanedBarcode == null || cleanedBarcode.isEmpty),
+      expiryDate: updateExpiryDate ? newExpiryDate : product.expiryDate,
+      clearExpiryDate: updateExpiryDate && newExpiryDate == null,
+      unitName: updateUnitName ? cleanedUnitName : product.unitName,
+      clearUnitName:
+          updateUnitName &&
+          (cleanedUnitName == null || cleanedUnitName.isEmpty),
+      secondaryUnitName: updateSecondaryUnit
+          ? (hasValidSec ? cleanedSecName : null)
+          : product.secondaryUnitName,
+      secondaryUnitFactor: updateSecondaryUnit
+          ? (hasValidSec ? newSecondaryUnitFactor : null)
+          : product.secondaryUnitFactor,
+      secondaryUnitPrice: updateSecondaryUnit
+          ? (hasValidSec ? newSecondaryUnitPrice : null)
+          : product.secondaryUnitPrice,
+      clearSecondaryUnit: updateSecondaryUnit && !hasValidSec,
       categoryId: updateCategory ? newCategoryId : product.categoryId,
       categoryName: updateCategory ? newCategoryName : product.categoryName,
       clearCategory: updateCategory && newCategoryId == null,

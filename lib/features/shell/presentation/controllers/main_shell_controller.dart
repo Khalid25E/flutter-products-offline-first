@@ -11,8 +11,10 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../categories/data/repositories/category_repository.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
+import '../../../expenses/data/repositories/expense_repository.dart';
 import '../../../invoices/data/repositories/invoice_repository.dart';
 import '../../../products/data/repositories/product_repository.dart';
+import '../../../purchases/data/repositories/purchase_repository.dart';
 
 class MainShellController extends GetxController with WidgetsBindingObserver {
   MainShellController({
@@ -31,18 +33,41 @@ class MainShellController extends GetxController with WidgetsBindingObserver {
 
   final currentIndex = 0.obs;
   bool _isRefreshingUser = false;
+  Worker? _networkWorker;
 
   @override
   void onInit() {
     super.onInit();
     WidgetsBinding.instance.addObserver(this);
+    if (_network != null) {
+      _networkWorker = ever(_network.isOnline, (bool online) {
+        if (online) {
+          _syncPendingPurchasesAndExpensesSilently();
+        }
+      });
+    }
     refreshCurrentUserSilently();
   }
 
   @override
   void onClose() {
+    _networkWorker?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.onClose();
+  }
+
+  Future<void> _syncPendingPurchasesAndExpensesSilently() async {
+    if (!_tokenStorage.hasValidSession || !isOwner) return;
+    try {
+      if (Get.isRegistered<PurchaseRepository>()) {
+        await Get.find<PurchaseRepository>().syncPendingPurchases();
+      }
+      if (Get.isRegistered<ExpenseRepository>()) {
+        await Get.find<ExpenseRepository>().syncPendingExpenses();
+      }
+    } catch (_) {
+      // Ignore background sync failures silently.
+    }
   }
 
   @override

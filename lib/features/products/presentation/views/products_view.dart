@@ -93,7 +93,8 @@ class ProductsView extends GetView<ProductController> {
         final isFiltering =
             controller.searchQuery.value.trim().isNotEmpty ||
             controller.selectedCategoryId.value != null ||
-            controller.lowStockOnly.value;
+            controller.lowStockOnly.value ||
+            controller.expiringSoonOnly.value;
 
         return Column(
           children: [
@@ -151,11 +152,15 @@ class ProductsView extends GetView<ProductController> {
                       label: Text('all_categories'.tr),
                       selected:
                           controller.selectedCategoryId.value == null &&
-                          !controller.lowStockOnly.value,
+                          !controller.lowStockOnly.value &&
+                          !controller.expiringSoonOnly.value,
                       onSelected: (_) {
                         controller.selectCategory(null);
                         if (controller.lowStockOnly.value) {
                           controller.toggleLowStockOnly();
+                        }
+                        if (controller.expiringSoonOnly.value) {
+                          controller.toggleExpiringSoonOnly();
                         }
                       },
                     ),
@@ -171,6 +176,19 @@ class ProductsView extends GetView<ProductController> {
                       label: Text('low_stock_only'.tr),
                       selected: controller.lowStockOnly.value,
                       onSelected: (_) => controller.toggleLowStockOnly(),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: FilterChip(
+                      avatar: const Icon(
+                        Icons.event_busy_outlined,
+                        size: 16,
+                        color: AppTheme.errorColor,
+                      ),
+                      label: Text('expiring_soon_filter'.tr),
+                      selected: controller.expiringSoonOnly.value,
+                      onSelected: (_) => controller.toggleExpiringSoonOnly(),
                     ),
                   ),
                   ...categories.where((c) => c.serverId != null).map((cat) {
@@ -1009,6 +1027,76 @@ class _ProductCard extends StatelessWidget {
                             ],
                           ),
                         ),
+                      if (product.isExpired)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.errorColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.event_busy_rounded,
+                                size: 13,
+                                color: AppTheme.errorColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'product_expired_badge'.tr,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.errorColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (product.isExpiringSoon)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.warningColor.withValues(
+                              alpha: 0.16,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.schedule_rounded,
+                                size: 13,
+                                color: AppTheme.warningColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'product_expiring_days_badge'.trParams({
+                                  'days': '${product.daysUntilExpiry ?? 0}',
+                                }),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.warningColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (product.hasSecondaryUnit)
+                        _InfoTag(
+                          text:
+                              '${product.secondaryUnitName} (${product.secondaryUnitFactor}) = ${_formatPrice(product.secondaryUnitPrice!)} $currency',
+                          color: colorScheme.primary,
+                        ),
                       _SyncStatusBadge(status: product.syncStatus),
                     ],
                   ),
@@ -1094,7 +1182,12 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
   late final TextEditingController _stockController;
   late final TextEditingController _minAlertController;
   late final TextEditingController _barcodeController;
+  late final TextEditingController _unitNameController;
+  late final TextEditingController _secUnitNameController;
+  late final TextEditingController _secUnitFactorController;
+  late final TextEditingController _secUnitPriceController;
   int? _selectedCategoryId;
+  DateTime? _expiryDate;
 
   bool get _isEditing => widget.product != null;
 
@@ -1118,6 +1211,19 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
       text: product != null ? '${product.minStockAlert}' : '5',
     );
     _barcodeController = TextEditingController(text: product?.barcode ?? '');
+    _unitNameController = TextEditingController(text: product?.unitName ?? '');
+    _secUnitNameController = TextEditingController(
+      text: product?.secondaryUnitName ?? '',
+    );
+    _secUnitFactorController = TextEditingController(
+      text: product?.secondaryUnitFactor != null
+          ? '${product!.secondaryUnitFactor}'
+          : '',
+    );
+    _secUnitPriceController = TextEditingController(
+      text: _formatInitialNumber(product?.secondaryUnitPrice),
+    );
+    _expiryDate = product?.expiryDate;
     final validCategoryIds = widget.categories
         .where((c) => c.serverId != null)
         .map((c) => c.serverId!)
@@ -1143,7 +1249,25 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
     _stockController.dispose();
     _minAlertController.dispose();
     _barcodeController.dispose();
+    _unitNameController.dispose();
+    _secUnitNameController.dispose();
+    _secUnitFactorController.dispose();
+    _secUnitPriceController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickExpiryDate() async {
+    final now = DateTime.now();
+    final initial = _expiryDate ?? now.add(const Duration(days: 90));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 15),
+    );
+    if (picked != null && mounted) {
+      setState(() => _expiryDate = picked);
+    }
   }
 
   String _normalizeDigits(String raw) {
@@ -1183,6 +1307,10 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
     final stockQty = _parseInt(_stockController.text) ?? 0;
     final minAlert = _parseInt(_minAlertController.text) ?? 5;
     final barcode = _barcodeController.text.trim();
+    final unitName = _unitNameController.text.trim();
+    final secUnitName = _secUnitNameController.text.trim();
+    final secUnitFactor = _parseInt(_secUnitFactorController.text);
+    final secUnitPrice = _parseDouble(_secUnitPriceController.text);
 
     String? selectedCatName;
     if (_selectedCategoryId != null) {
@@ -1205,6 +1333,14 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
         newMinStockAlert: minAlert,
         newBarcode: barcode,
         updateBarcode: true,
+        newExpiryDate: _expiryDate,
+        updateExpiryDate: true,
+        newUnitName: unitName,
+        updateUnitName: true,
+        newSecondaryUnitName: secUnitName,
+        newSecondaryUnitFactor: secUnitFactor,
+        newSecondaryUnitPrice: secUnitPrice,
+        updateSecondaryUnit: true,
         newCategoryId: _selectedCategoryId,
         newCategoryName: selectedCatName,
         updateCategory: true,
@@ -1217,6 +1353,11 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
         stockQuantity: stockQty,
         minStockAlert: minAlert,
         barcode: barcode.isEmpty ? null : barcode,
+        expiryDate: _expiryDate,
+        unitName: unitName.isEmpty ? null : unitName,
+        secondaryUnitName: secUnitName.isEmpty ? null : secUnitName,
+        secondaryUnitFactor: secUnitFactor,
+        secondaryUnitPrice: secUnitPrice,
         categoryId: _selectedCategoryId,
         categoryName: selectedCatName,
       );
@@ -1424,8 +1565,7 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
             const SizedBox(height: 14),
             TextFormField(
               controller: _barcodeController,
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _submit(),
+              textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                 labelText: 'barcode_label'.tr,
                 hintText: 'barcode_hint'.tr,
@@ -1438,6 +1578,145 @@ class _ProductFormSheetState extends State<_ProductFormSheet> {
                     color: colorScheme.primary,
                   ),
                 ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            // Optional Expiry Date Picker
+            InkWell(
+              onTap: _pickExpiryDate,
+              borderRadius: BorderRadius.circular(14),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: 'expiry_date_optional_label'.tr,
+                  prefixIcon: const Icon(Icons.event_outlined),
+                  suffixIcon: _expiryDate != null
+                      ? IconButton(
+                          tooltip: 'cancel'.tr,
+                          onPressed: () => setState(() => _expiryDate = null),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        )
+                      : null,
+                ),
+                child: Text(
+                  _expiryDate != null
+                      ? '${_expiryDate!.year}/${_expiryDate!.month.toString().padLeft(2, '0')}/${_expiryDate!.day.toString().padLeft(2, '0')}'
+                      : 'expiry_date_pick_hint'.tr,
+                  style: TextStyle(
+                    color: _expiryDate != null
+                        ? colorScheme.onSurface
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Collapsible Multi-Unit Section
+            Card(
+              margin: EdgeInsets.zero,
+              child: ExpansionTile(
+                initiallyExpanded:
+                    widget.product?.hasSecondaryUnit == true ||
+                    (widget.product?.unitName?.isNotEmpty == true),
+                leading: Icon(
+                  Icons.inventory_2_outlined,
+                  color: colorScheme.primary,
+                ),
+                title: Text(
+                  'units_section_title'.tr,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                children: [
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _unitNameController,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: 'base_unit_name_label'.tr,
+                            hintText: 'base_unit_name_hint'.tr,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _secUnitNameController,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: 'secondary_unit_name_label'.tr,
+                            hintText: 'secondary_unit_name_hint'.tr,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _secUnitFactorController,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9٠-٩]'),
+                            ),
+                          ],
+                          validator: (value) {
+                            final hasName =
+                                _secUnitNameController.text.trim().isNotEmpty;
+                            final text = value?.trim() ?? '';
+                            if (!hasName && text.isEmpty) return null;
+                            final parsed = _parseInt(text);
+                            if (parsed == null || parsed <= 1) {
+                              return 'val_secondary_factor_invalid'.tr;
+                            }
+                            return null;
+                          },
+                          decoration: InputDecoration(
+                            labelText: 'secondary_unit_factor_label'.tr,
+                            hintText: '12',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _secUnitPriceController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9٠-٩.,٫]'),
+                            ),
+                          ],
+                          validator: (value) {
+                            final hasName =
+                                _secUnitNameController.text.trim().isNotEmpty;
+                            final text = value?.trim() ?? '';
+                            if (!hasName && text.isEmpty) return null;
+                            final parsed = _parseDouble(text);
+                            if (parsed == null || parsed <= 0) {
+                              return 'val_price_invalid'.tr;
+                            }
+                            return null;
+                          },
+                          decoration: InputDecoration(
+                            labelText: 'secondary_unit_price_label'.tr,
+                            hintText: '0',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 22),

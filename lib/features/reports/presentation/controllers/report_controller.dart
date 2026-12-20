@@ -12,6 +12,7 @@ import '../../../invoices/data/repositories/invoice_repository.dart';
 import '../../../purchases/data/models/purchase_model.dart';
 import '../../../purchases/data/repositories/purchase_repository.dart';
 import '../../data/models/financial_report_model.dart';
+import '../../data/services/report_excel_service.dart';
 import '../../data/services/report_pdf_service.dart';
 
 class ReportController extends GetxController {
@@ -34,6 +35,7 @@ class ReportController extends GetxController {
   final report = Rxn<FinancialReportModel>();
   final isLoading = false.obs;
   final isExportingPdf = false.obs;
+  final isExportingExcel = false.obs;
   final isOfflineNotice = false.obs;
   final errorMessage = ''.obs;
 
@@ -203,6 +205,34 @@ class ReportController extends GetxController {
       }
     } finally {
       isExportingPdf.value = false;
+    }
+  }
+
+  Future<void> exportAndShareExcel() async {
+    final current = report.value;
+    if (current == null || isExportingExcel.value) return;
+
+    isExportingExcel.value = true;
+    try {
+      await ReportExcelService.shareReport(
+        report: current,
+        storeName: storeName,
+        currency: currency,
+        periodLabel: activePeriodLabel,
+      );
+    } catch (_) {
+      if (!(Get.testMode && Get.overlayContext == null)) {
+        Get.snackbar(
+          'warning_title'.tr,
+          'report_excel_export_failed'.tr,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: AppTheme.errorColor,
+          colorText: Colors.white,
+        );
+      }
+    } finally {
+      isExportingExcel.value = false;
     }
   }
 }

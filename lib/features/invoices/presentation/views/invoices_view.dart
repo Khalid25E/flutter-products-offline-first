@@ -466,6 +466,15 @@ class InvoicesView extends GetView<InvoiceController> {
                 ),
                 const SizedBox(height: 10),
               ],
+              FilledButton.tonalIcon(
+                onPressed: () => controller.printInvoiceThermally(invoice),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                ),
+                icon: const Icon(Icons.print_rounded),
+                label: Text('thermal_print_button'.tr),
+              ),
+              const SizedBox(height: 10),
               OutlinedButton.icon(
                 onPressed: () => controller.shareInvoicePdf(invoice),
                 style: OutlinedButton.styleFrom(

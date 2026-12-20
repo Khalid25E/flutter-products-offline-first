@@ -41,6 +41,12 @@ class ApiConfig {
   static String customerPaymentsEndpoint(int id) =>
       '$customersEndpoint/$id/payments';
 
+  // Shifts & Cash Drawer
+  static const String shiftsEndpoint = '/api/Shifts';
+  static const String shiftOpenEndpoint = '$shiftsEndpoint/open';
+  static const String shiftCurrentEndpoint = '$shiftsEndpoint/current';
+  static String shiftCloseEndpoint(int id) => '$shiftsEndpoint/$id/close';
+
   // Purchases
   static const String purchasesEndpoint = '/api/Purchases';
   static String purchaseByIdEndpoint(int id) => '$purchasesEndpoint/$id';
