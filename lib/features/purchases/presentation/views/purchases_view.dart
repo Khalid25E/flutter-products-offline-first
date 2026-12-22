@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/barcode_scanner_view.dart';
 import '../../../products/data/models/product_model.dart';
 import '../../../products/presentation/controllers/product_controller.dart';
 import '../../data/models/purchase_model.dart';
@@ -321,9 +323,7 @@ class PurchasesView extends GetView<PurchaseController> {
 
   Future<void> _openAddPurchaseSheet(BuildContext context) async {
     final products = Get.isRegistered<ProductController>()
-        ? Get.find<ProductController>().products
-              .where((p) => p.serverId != null)
-              .toList()
+        ? Get.find<ProductController>().products.toList()
         : const <ProductModel>[];
 
     await showModalBottomSheet<void>(
@@ -359,8 +359,15 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
   final _costController = TextEditingController();
   final _customNameController = TextEditingController();
 
+  late List<ProductModel> _availableProducts;
   ProductModel? _selectedProduct;
   final List<PurchaseItemModel> _draftItems = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _availableProducts = List<ProductModel>.from(widget.products);
+  }
 
   @override
   void dispose() {
@@ -374,21 +381,24 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
 
   double? _parseDouble(String raw) {
     const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
     var normalized = raw.trim().replaceAll(',', '.').replaceAll('٫', '.');
     for (var i = 0; i < arabicDigits.length; i++) {
       normalized = normalized.replaceAll(arabicDigits[i], i.toString());
+      normalized = normalized.replaceAll(persianDigits[i], i.toString());
     }
     return double.tryParse(normalized);
   }
 
-  int? _parseInt(String raw) => int.tryParse(_parseDouble(raw)?.toInt().toString() ?? raw.trim());
+  int? _parseInt(String raw) =>
+      int.tryParse(_parseDouble(raw)?.toInt().toString() ?? raw.trim());
 
-  void _addDraftItem() {
+  bool _addDraftItem() {
     final name = _selectedProduct?.name ?? _customNameController.text.trim();
     final qty = _parseInt(_qtyController.text) ?? 0;
     final cost = _parseDouble(_costController.text) ?? -1;
 
-    if (name.isEmpty || qty <= 0 || cost < 0) return;
+    if (name.isEmpty || qty <= 0 || cost < 0) return false;
 
     setState(() {
       _draftItems.add(
@@ -404,10 +414,50 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
       _qtyController.text = '1';
       _costController.clear();
     });
+    return true;
+  }
+
+  Future<void> _openQuickAddProductSheet() async {
+    if (!Get.isRegistered<ProductController>()) return;
+    final productController = Get.find<ProductController>();
+
+    final created = await showModalBottomSheet<ProductModel>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _QuickNewProductSheet(
+        productController: productController,
+      ),
+    );
+
+    if (created != null && mounted) {
+      setState(() {
+        final existingIdx = _availableProducts.indexWhere(
+          (p) => p.localId == created.localId,
+        );
+        if (existingIdx != -1) {
+          _availableProducts[existingIdx] = created;
+        } else {
+          _availableProducts.insert(0, created);
+        }
+        _selectedProduct = created;
+        if (created.costPrice > 0) {
+          _costController.text = created.costPrice == created.costPrice.roundToDouble()
+              ? created.costPrice.toStringAsFixed(0)
+              : created.costPrice.toString();
+        }
+      });
+    }
   }
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    // Auto-add currently filled item if the draft list is empty.
+    if (_draftItems.isEmpty) {
+      _addDraftItem();
+    }
+
     if (_draftItems.isEmpty) {
       Get.snackbar(
         'warning_title'.tr,
@@ -482,39 +532,69 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
               ),
             ),
             const Divider(height: 24),
-            Text(
-              'purchase_add_item_section'.tr,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
-            if (widget.products.isNotEmpty)
-              DropdownButtonFormField<ProductModel?>(
-                initialValue: _selectedProduct,
-                decoration: InputDecoration(
-                  labelText: 'select_product_label'.tr,
-                  prefixIcon: const Icon(Icons.inventory_2_outlined),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'purchase_add_item_section'.tr,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
-                items: [
-                  DropdownMenuItem<ProductModel?>(
-                    value: null,
-                    child: Text('custom_item_option'.tr),
-                  ),
-                  ...widget.products.map(
-                    (p) => DropdownMenuItem<ProductModel?>(
-                      value: p,
-                      child: Text(p.name),
+                if (Get.isRegistered<ProductController>())
+                  TextButton.icon(
+                    onPressed: _openQuickAddProductSheet,
+                    style: TextButton.styleFrom(
+                      foregroundColor: colorScheme.primary,
+                      visualDensity: VisualDensity.compact,
                     ),
+                    icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                    label: Text('purchase_new_product_btn'.tr),
                   ),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    _selectedProduct = value;
-                    if (value != null && value.costPrice > 0) {
-                      _costController.text = value.costPrice.toString();
-                    }
-                  });
-                },
-              ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<ProductModel?>(
+                    initialValue: _selectedProduct,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'select_product_label'.tr,
+                      prefixIcon: const Icon(Icons.inventory_2_outlined),
+                    ),
+                    items: [
+                      DropdownMenuItem<ProductModel?>(
+                        value: null,
+                        child: Text('custom_item_option'.tr),
+                      ),
+                      ..._availableProducts.map(
+                        (p) => DropdownMenuItem<ProductModel?>(
+                          value: p,
+                          child: Text(
+                            p.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() {
+                        _selectedProduct = value;
+                        if (value != null && value.costPrice > 0) {
+                          _costController.text =
+                              value.costPrice == value.costPrice.roundToDouble()
+                              ? value.costPrice.toStringAsFixed(0)
+                              : value.costPrice.toString();
+                        }
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
             if (_selectedProduct == null) ...[
               const SizedBox(height: 10),
               TextField(
@@ -532,6 +612,9 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
                   child: TextField(
                     controller: _qtyController,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹]')),
+                    ],
                     decoration: InputDecoration(
                       labelText: 'qty_short'.tr,
                     ),
@@ -544,15 +627,25 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'[0-9٠-٩۰-۹.,٫]'),
+                      ),
+                    ],
                     decoration: InputDecoration(
                       labelText: 'cost_price_label'.tr,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton.filledTonal(
+                FilledButton.tonalIcon(
                   onPressed: _addDraftItem,
-                  icon: const Icon(Icons.add_rounded),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 50),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: Text('purchase_add_item_btn'.tr),
                 ),
               ],
             ),
@@ -602,6 +695,245 @@ class _AddPurchaseSheetState extends State<_AddPurchaseSheet> {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _QuickNewProductSheet extends StatefulWidget {
+  const _QuickNewProductSheet({required this.productController});
+
+  final ProductController productController;
+
+  @override
+  State<_QuickNewProductSheet> createState() => _QuickNewProductSheetState();
+}
+
+class _QuickNewProductSheetState extends State<_QuickNewProductSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _salePriceCtrl = TextEditingController();
+  final _costPriceCtrl = TextEditingController();
+  final _barcodeCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _salePriceCtrl.dispose();
+    _costPriceCtrl.dispose();
+    _barcodeCtrl.dispose();
+    super.dispose();
+  }
+
+  double? _parseDouble(String raw) {
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+    var normalized = raw.trim().replaceAll(',', '.').replaceAll('٫', '.');
+    for (var i = 0; i < arabicDigits.length; i++) {
+      normalized = normalized.replaceAll(arabicDigits[i], i.toString());
+      normalized = normalized.replaceAll(persianDigits[i], i.toString());
+    }
+    return double.tryParse(normalized);
+  }
+
+  Future<void> _scanBarcode() async {
+    final scanned = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerView()),
+    );
+    if (scanned != null && scanned.trim().isNotEmpty && mounted) {
+      setState(() => _barcodeCtrl.text = scanned.trim());
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final name = _nameCtrl.text.trim();
+    final salePrice = _parseDouble(_salePriceCtrl.text)!;
+    final costRaw = _costPriceCtrl.text.trim();
+    final costPrice = costRaw.isEmpty ? 0.0 : (_parseDouble(costRaw) ?? 0.0);
+    final barcode = _barcodeCtrl.text.trim();
+
+    final ok = await widget.productController.addProduct(
+      name,
+      salePrice,
+      costPrice: costPrice,
+      stockQuantity: 0,
+      barcode: barcode.isEmpty ? null : barcode,
+    );
+
+    if (ok && mounted) {
+      final created = widget.productController.products.firstWhereOrNull(
+        (p) =>
+            p.name.trim().toLowerCase() == name.toLowerCase() &&
+            (barcode.isEmpty || p.barcode == barcode),
+      );
+      Navigator.of(context).pop(created);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bottomPadding =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom +
+        16;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, bottomPadding),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colorScheme.outlineVariant,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'quick_add_product_title'.tr,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'quick_add_product_subtitle'.tr,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _nameCtrl,
+                textInputAction: TextInputAction.next,
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return 'val_product_name_required'.tr;
+                  }
+                  if (v.trim().length < 2) {
+                    return 'val_product_name_short'.tr;
+                  }
+                  return null;
+                },
+                decoration: InputDecoration(
+                  labelText: 'product_name_label'.tr,
+                  hintText: 'product_name_hint'.tr,
+                  prefixIcon: const Icon(Icons.label_outline_rounded),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _salePriceCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'[0-9٠-٩۰-۹.,٫]'),
+                        ),
+                      ],
+                      textInputAction: TextInputAction.next,
+                      validator: (v) {
+                        final parsed = _parseDouble(v ?? '');
+                        if (parsed == null || parsed <= 0) {
+                          return 'val_price_invalid'.tr;
+                        }
+                        return null;
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'sale_price_label'.tr,
+                        prefixIcon: const Icon(Icons.payments_outlined),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _costPriceCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'[0-9٠-٩۰-۹.,٫]'),
+                        ),
+                      ],
+                      textInputAction: TextInputAction.next,
+                      validator: (v) {
+                        final text = v?.trim() ?? '';
+                        if (text.isEmpty) return null;
+                        final parsed = _parseDouble(text);
+                        if (parsed == null || parsed < 0) {
+                          return 'val_cost_price_invalid'.tr;
+                        }
+                        return null;
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'cost_price_label'.tr,
+                        prefixIcon: const Icon(Icons.shopping_bag_outlined),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _barcodeCtrl,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  labelText: 'barcode_label'.tr,
+                  hintText: 'barcode_hint'.tr,
+                  prefixIcon: const Icon(Icons.qr_code_2_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: 'scan_barcode'.tr,
+                    onPressed: _scanBarcode,
+                    icon: Icon(
+                      Icons.qr_code_scanner_rounded,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Obx(
+                () => FilledButton.icon(
+                  onPressed: widget.productController.isSubmitting.value
+                      ? null
+                      : _submit,
+                  icon: widget.productController.isSubmitting.value
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colorScheme.onPrimary,
+                          ),
+                        )
+                      : const Icon(Icons.check_rounded),
+                  label: Text('save'.tr),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

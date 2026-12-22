@@ -6,8 +6,21 @@ import '../../../../core/theme/app_theme.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/otp_pin_input.dart';
 
-class VerifyOtpView extends GetView<AuthController> {
+class VerifyOtpView extends StatefulWidget {
   const VerifyOtpView({super.key});
+
+  @override
+  State<VerifyOtpView> createState() => _VerifyOtpViewState();
+}
+
+class _VerifyOtpViewState extends State<VerifyOtpView> {
+  String _otpCode = '';
+
+  AuthController get _controller => Get.find<AuthController>();
+
+  Future<void> _submit() async {
+    await _controller.verifyOtp(code: _otpCode);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,19 +41,24 @@ class VerifyOtpView extends GetView<AuthController> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(
-                    child: Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Icon(
-                        Icons.mark_email_read_outlined,
-                        size: 38,
-                        color: colorScheme.primary,
-                      ),
-                    ),
+                    child: Obx(() {
+                      final isSms = _controller.deliveryChannel.value == 'sms';
+                      return Container(
+                        width: 76,
+                        height: 76,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Icon(
+                          isSms
+                              ? Icons.sms_outlined
+                              : Icons.mark_email_read_outlined,
+                          size: 38,
+                          color: colorScheme.primary,
+                        ),
+                      );
+                    }),
                   ),
                   const SizedBox(height: 20),
                   Text(
@@ -53,20 +71,45 @@ class VerifyOtpView extends GetView<AuthController> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Obx(
-                    () => Text(
-                      '${'verify_otp_subtitle'.tr}\n${controller.pendingEmail.value}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 15,
-                        height: 1.5,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
+                  Obx(() {
+                    final isSms = _controller.deliveryChannel.value == 'sms';
+                    final destination = isSms &&
+                            _controller.pendingPhone.value.trim().isNotEmpty
+                        ? _controller.pendingPhone.value.trim()
+                        : _controller.pendingEmail.value.trim();
+                    final subtitle = isSms
+                        ? 'verify_otp_subtitle_sms'.tr
+                        : 'verify_otp_subtitle'.tr;
+                    return Column(
+                      children: [
+                        Text(
+                          subtitle,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.5,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (destination.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            destination,
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  }),
                   const SizedBox(height: 20),
                   Obx(() {
-                    final trialCode = controller.trialVerificationCode.value;
+                    final trialCode = _controller.trialVerificationCode.value;
                     if (trialCode.isEmpty) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 16),
@@ -113,7 +156,7 @@ class VerifyOtpView extends GetView<AuthController> {
                               children: [
                                 TextButton(
                                   onPressed: () {
-                                    controller.otpCode.value = trialCode;
+                                    setState(() => _otpCode = trialCode);
                                   },
                                   child: Text('fill_now'.tr),
                                 ),
@@ -149,20 +192,17 @@ class VerifyOtpView extends GetView<AuthController> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Obx(
-                            () => OtpPinInput(
-                              externalCode: controller.otpCode.value,
-                              onChanged: (value) =>
-                                  controller.otpCode.value = value,
-                            ),
+                          OtpPinInput(
+                            externalCode: _otpCode,
+                            onChanged: (value) => _otpCode = value,
                           ),
                           const SizedBox(height: 24),
                           Obx(
                             () => FilledButton(
-                              onPressed: controller.isLoading.value
+                              onPressed: _controller.isLoading.value
                                   ? null
-                                  : controller.verifyOtp,
-                              child: controller.isLoading.value
+                                  : _submit,
+                              child: _controller.isLoading.value
                                   ? SizedBox(
                                       width: 22,
                                       height: 22,
@@ -176,24 +216,61 @@ class VerifyOtpView extends GetView<AuthController> {
                           ),
                           const SizedBox(height: 16),
                           Obx(() {
-                            final seconds = controller.resendSecondsLeft.value;
-                            final isResending = controller.isResending.value;
-                            return TextButton(
-                              onPressed: (seconds > 0 || isResending)
-                                  ? null
-                                  : () => controller.resendOtp(
-                                      purpose: 'EmailVerification',
+                            final seconds = _controller.resendSecondsLeft.value;
+                            final isResending = _controller.isResending.value;
+                            final isSms =
+                                _controller.deliveryChannel.value == 'sms';
+                            final disabled = seconds > 0 || isResending;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                TextButton(
+                                  onPressed: disabled
+                                      ? null
+                                      : () => _controller.resendOtp(
+                                          purpose: 'EmailVerification',
+                                          channel: isSms ? 'sms' : 'email',
+                                        ),
+                                  child: Text(
+                                    seconds > 0
+                                        ? 'resend_in_seconds'.trParams({
+                                            'seconds': '$seconds',
+                                          })
+                                        : 'resend_code_button'.tr,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
                                     ),
-                              child: Text(
-                                seconds > 0
-                                    ? 'resend_in_seconds'.trParams({
-                                        'seconds': '$seconds',
-                                      })
-                                    : 'resend_code_button'.tr,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
+                                if (isSms) ...[
+                                  const SizedBox(height: 6),
+                                  OutlinedButton.icon(
+                                    onPressed: disabled
+                                        ? null
+                                        : () => _controller.resendOtp(
+                                            purpose: 'EmailVerification',
+                                            channel: 'email',
+                                          ),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(
+                                        double.infinity,
+                                        46,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.email_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      seconds > 0
+                                          ? '${'otp_fallback_to_email_button'.tr} (${seconds}s)'
+                                          : 'otp_fallback_to_email_button'.tr,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             );
                           }),
                         ],

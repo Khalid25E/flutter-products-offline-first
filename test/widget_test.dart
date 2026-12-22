@@ -14,6 +14,7 @@ import 'package:product_app/core/localization/app_translations.dart';
 import 'package:product_app/core/network/api_error_handler.dart';
 import 'package:product_app/core/network/dio_client.dart';
 import 'package:product_app/core/network/network_service.dart';
+import 'package:product_app/core/routes/app_routes.dart';
 import 'package:product_app/core/services/app_settings_service.dart';
 import 'package:product_app/core/services/invoice_pdf_service.dart';
 import 'package:product_app/core/services/notification_service.dart';
@@ -23,8 +24,11 @@ import 'package:product_app/core/widgets/currency_dropdown_field.dart';
 import 'package:product_app/core/widgets/global_connection_banner.dart';
 import 'package:product_app/features/auth/data/models/auth_response_model.dart';
 import 'package:product_app/features/auth/data/repositories/auth_repository.dart';
+import 'package:product_app/features/auth/presentation/bindings/auth_binding.dart';
 import 'package:product_app/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:product_app/features/auth/presentation/views/forgot_password_view.dart';
 import 'package:product_app/features/auth/presentation/views/login_view.dart';
+import 'package:product_app/features/auth/presentation/views/reset_password_view.dart';
 import 'package:product_app/features/auth/presentation/views/verify_otp_view.dart';
 import 'package:product_app/features/categories/data/datasources/category_local_source.dart';
 import 'package:product_app/features/categories/data/datasources/hive_category_local_source.dart';
@@ -42,6 +46,8 @@ import 'package:product_app/features/dashboard/presentation/controllers/dashboar
 import 'package:product_app/features/dashboard/presentation/views/dashboard_view.dart';
 import 'package:product_app/features/expenses/data/models/expense_model.dart';
 import 'package:product_app/features/expenses/data/repositories/expense_repository.dart';
+import 'package:product_app/features/expenses/presentation/controllers/expense_controller.dart';
+import 'package:product_app/features/expenses/presentation/views/expenses_view.dart';
 import 'package:product_app/features/invoices/data/datasources/hive_invoice_local_source.dart';
 import 'package:product_app/features/invoices/data/datasources/invoice_local_source.dart';
 import 'package:product_app/features/invoices/data/models/invoice_model.dart';
@@ -61,6 +67,8 @@ import 'package:product_app/features/products/presentation/controllers/product_c
 import 'package:product_app/features/products/presentation/views/products_view.dart';
 import 'package:product_app/features/purchases/data/models/purchase_model.dart';
 import 'package:product_app/features/purchases/data/repositories/purchase_repository.dart';
+import 'package:product_app/features/purchases/presentation/controllers/purchase_controller.dart';
+import 'package:product_app/features/purchases/presentation/views/purchases_view.dart';
 import 'package:product_app/features/reports/data/models/financial_report_model.dart';
 import 'package:product_app/features/reports/data/services/report_excel_service.dart';
 import 'package:product_app/features/reports/data/services/report_pdf_service.dart';
@@ -487,6 +495,40 @@ class _InMemoryInvoiceLocalSource implements InvoiceLocalSource {
   @override
   Future<void> clearAll() async {
     _items.clear();
+  }
+}
+
+class _FakeAuthRepository extends AuthRepository {
+  _FakeAuthRepository({
+    required super.dioClient,
+    required super.tokenStorage,
+  });
+
+  String? lastResendChannel;
+
+  @override
+  Future<OtpActionResponse> forgotPassword({required String email}) async {
+    return const OtpActionResponse(devOtp: '123456');
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {}
+
+  @override
+  Future<OtpActionResponse> resendOtp({
+    required String email,
+    required String purpose,
+    String? channel,
+  }) async {
+    lastResendChannel = channel;
+    return OtpActionResponse(
+      devOtp: '654321',
+      deliveryChannel: channel ?? 'email',
+    );
   }
 }
 
@@ -2387,6 +2429,344 @@ void main() {
       await tester.tap(find.text('شوكولاتة داكنة'));
       await tester.pumpAndSettle();
       expect(find.text('35 ر.ي'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'ExpensesView saves expense with title and Arabic-digit amount only when optional category and notes are blank',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final repo = ExpenseRepository(
+        dioClient: dioClient,
+        useMemoryStore: true,
+      );
+      final controller = Get.put<ExpenseController>(
+        ExpenseController(
+          repository: repo,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const ExpensesView()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('إضافة مصروف'));
+      await tester.pumpAndSettle();
+
+      // Fill ONLY title and amount (Arabic numerals), leave category and notes empty
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'فاتورة ماء');
+      await tester.enterText(fields.at(1), '١٥٠');
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      expect(controller.expenses.length, 1);
+      expect(controller.expenses.first.title, 'فاتورة ماء');
+      expect(controller.expenses.first.amount, 150);
+      expect(controller.expenses.first.category, 'عام');
+      expect(find.text('فاتورة ماء'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PurchasesView shows Quick New Product button, labeled Add button, and auto-adds filled item on Save',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = _InMemoryProductLocalSource();
+      Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      final purchaseRepo = PurchaseRepository(
+        dioClient: dioClient,
+        useMemoryStore: true,
+      );
+      final purchaseController = Get.put<PurchaseController>(
+        PurchaseController(
+          repository: purchaseRepo,
+          tokenStorage: storage,
+          network: network,
+          productLocalSource: productLocal,
+        ),
+      );
+
+      await tester.pumpWidget(_wrapTestApp(home: const PurchasesView()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('فاتورة شراء'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('منتج جديد'), findsOneWidget);
+      expect(find.text('إضافة'), findsOneWidget);
+
+      // Fill supplier + custom item + qty + cost and tap Save directly without pressing Add first
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'اسم المورّد'),
+        'مورد التجزئة',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'اسم المنتج'),
+        'تمر فاخر',
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'سعر الشراء'), '40');
+
+      await tester.ensureVisible(find.text('حفظ'));
+      await tester.tap(find.text('حفظ'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      expect(purchaseController.purchases.length, 1);
+      expect(purchaseController.purchases.first.supplierName, 'مورد التجزئة');
+      expect(purchaseController.purchases.first.items.length, 1);
+      expect(purchaseController.purchases.first.items.first.productName, 'تمر فاخر');
+    },
+  );
+
+  testWidgets(
+    'Full password reset flow (Login -> Forgot -> Reset -> Get.offAllNamed(/login)) disposes cleanly with working email, password, and login button',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      final dioClient = DioClient(tokenStorage: storage);
+      Get.put<TokenStorageService>(storage);
+      Get.put<DioClient>(dioClient);
+      Get.put<AuthRepository>(
+        _FakeAuthRepository(dioClient: dioClient, tokenStorage: storage),
+        permanent: true,
+      );
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          translations: AppTranslations(),
+          locale: const Locale('ar'),
+          fallbackLocale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          initialRoute: AppRoutes.login,
+          getPages: [
+            GetPage(
+              name: AppRoutes.login,
+              page: () => const LoginView(),
+              binding: AuthBinding(),
+            ),
+            GetPage(
+              name: AppRoutes.forgotPassword,
+              page: () => const ForgotPasswordView(),
+              binding: AuthBinding(),
+            ),
+            GetPage(
+              name: AppRoutes.resetPassword,
+              page: () => const ResetPasswordView(),
+              binding: AuthBinding(),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1) Start on LoginView and navigate to ForgotPasswordView
+      expect(find.byType(LoginView), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'البريد الإلكتروني'),
+        'owner@cashierak.com',
+      );
+      await tester.tap(find.text('نسيت كلمة المرور؟'));
+      await tester.pumpAndSettle();
+
+      // 2) On ForgotPasswordView -> submit email -> navigate to ResetPasswordView
+      expect(find.byType(ForgotPasswordView), findsOneWidget);
+      await tester.tap(find.text('إرسال رمز التحقق'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      // 3) On ResetPasswordView -> auto-fill OTP + enter new password -> submit -> Get.offAllNamed('/login')
+      expect(find.byType(ResetPasswordView), findsOneWidget);
+      await tester.tap(find.text('تعبئة تلقائية'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'كلمة المرور الجديدة'),
+        'NewPass@123',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'تأكيد كلمة المرور'),
+        'NewPass@123',
+      );
+      await tester.ensureVisible(find.text('حفظ كلمة المرور الجديدة'));
+      await tester.tap(find.text('حفظ كلمة المرور الجديدة'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      // 4) Back on fresh LoginView via Get.offAllNamed('/login'): verify zero exceptions & intact fields!
+      expect(tester.takeException(), isNull);
+      expect(find.byType(LoginView), findsOneWidget);
+      expect(find.byType(ErrorWidget), findsNothing);
+
+      final emailField = find.widgetWithText(TextFormField, 'البريد الإلكتروني');
+      final passwordField = find.widgetWithText(TextFormField, 'كلمة المرور');
+      final loginButton = find.widgetWithText(FilledButton, 'تسجيل الدخول');
+
+      expect(emailField, findsOneWidget);
+      expect(passwordField, findsOneWidget);
+      expect(loginButton, findsOneWidget);
+
+      // Verify pre-filled email and that password field accepts input without disposed-controller errors
+      expect(find.text('owner@cashierak.com'), findsOneWidget);
+      await tester.enterText(passwordField, 'NewPass@123');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'Phone validation accepts all 5 Yemeni carriers (77, 78, 71, 73, 70), rejects invalid numbers, and ApiErrorHandler parses 429 retryAfterSeconds',
+    () {
+      // All 5 valid Yemeni carrier prefixes (including leading 0, spaces, Arabic digits)
+      for (final valid in [
+        '771234567',
+        '0781234567',
+        '71 123 4567',
+        '٠٧٣١٢٣٤٥٦٧',
+        '701234567',
+      ]) {
+        expect(
+          AuthController.validatePhoneNumber(valid, countryCode: '+967'),
+          isNull,
+          reason: 'Expected $valid to be accepted for Yemen (+967)',
+        );
+      }
+
+      // Invalid Yemeni prefixes or wrong lengths must be rejected
+      for (final invalid in [
+        '',
+        '721234567',
+        '751234567',
+        '791234567',
+        '501234567',
+        '77123456', // 8 digits
+        '7712345678', // 10 digits
+      ]) {
+        expect(
+          AuthController.validatePhoneNumber(invalid, countryCode: '+967'),
+          isNotNull,
+          reason: 'Expected $invalid to be rejected for Yemen (+967)',
+        );
+      }
+
+      // International numbers: 8 to 12 digits accepted, shorter/longer rejected
+      expect(
+        AuthController.validatePhoneNumber('050 123 4567', countryCode: '+966'),
+        isNull,
+      );
+      expect(
+        AuthController.validatePhoneNumber('1234567', countryCode: '+966'),
+        isNotNull,
+      );
+      expect(
+        AuthController.validatePhoneNumber('1234567890123', countryCode: '+1'),
+        isNotNull,
+      );
+
+      // HTTP 429 with retryAfterSeconds
+      final rateLimited = DioException(
+        requestOptions: RequestOptions(path: ApiConfig.resendOtpEndpoint),
+        type: DioExceptionType.badResponse,
+        response: Response(
+          requestOptions: RequestOptions(path: ApiConfig.resendOtpEndpoint),
+          statusCode: 429,
+          data: {'retryAfterSeconds': 45},
+        ),
+      );
+      final parsed = ApiErrorHandler.handle(rateLimited);
+      expect(parsed.statusCode, 429);
+      expect(parsed.retryAfterSeconds, 45);
+      expect(parsed.message.contains('45'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'VerifyOtpView displays SMS destination and fallback Email button when deliveryChannel is sms',
+    (WidgetTester tester) async {
+      final storage = _InMemoryTokenStorage();
+      final dioClient = DioClient(tokenStorage: storage);
+      final fakeRepo = _FakeAuthRepository(
+        dioClient: dioClient,
+        tokenStorage: storage,
+      );
+      final controller = Get.put<AuthController>(
+        AuthController(authRepository: fakeRepo),
+      );
+      controller.pendingEmail.value = 'merchant@cashierak.com';
+      controller.pendingPhone.value = '+967 771234567';
+      controller.deliveryChannel.value = 'sms';
+      controller.resendSecondsLeft.value = 0;
+
+      await tester.pumpWidget(_wrapTestApp(home: const VerifyOtpView()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('+967 771234567'), findsOneWidget);
+      expect(
+        find.text('لم يصلك SMS؟ أرسل الرمز إلى البريد الإلكتروني'),
+        findsOneWidget,
+      );
+
+      // Tap fallback button -> calls resendOtp with channel: 'email' and switches UI to email channel
+      await tester.tap(
+        find.text('لم يصلك SMS؟ أرسل الرمز إلى البريد الإلكتروني'),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      expect(fakeRepo.lastResendChannel, 'email');
+      expect(controller.deliveryChannel.value, 'email');
+      expect(find.text('merchant@cashierak.com'), findsOneWidget);
+      expect(
+        find.text('لم يصلك SMS؟ أرسل الرمز إلى البريد الإلكتروني'),
+        findsNothing,
+      );
+
+      // Clean up active 60s resend countdown timer before test finishes
+      Get.delete<AuthController>(force: true);
     },
   );
 }

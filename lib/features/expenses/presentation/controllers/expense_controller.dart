@@ -126,13 +126,30 @@ class ExpenseController extends GetxController {
     String? notes,
   }) async {
     if (isSubmitting.value) return false;
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) {
+      _showError('val_expense_title_required'.tr);
+      return false;
+    }
+    if (amount <= 0) {
+      _showError('val_amount_invalid'.tr);
+      return false;
+    }
+
+    final resolvedCategory = (category != null && category.trim().isNotEmpty)
+        ? category.trim()
+        : 'عام';
+    final cleanedNotes = (notes != null && notes.trim().isNotEmpty)
+        ? notes.trim()
+        : null;
+
     isSubmitting.value = true;
     try {
       final result = await _repository.createExpenseOfflineAware(
-        title: title,
-        category: category,
+        title: trimmedTitle,
+        category: resolvedCategory,
         amount: amount,
-        notes: notes,
+        notes: cleanedNotes,
         isOnline: _isOnline,
       );
       await fetchExpenses(showLoader: false);

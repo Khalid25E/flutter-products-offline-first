@@ -6,8 +6,39 @@ import '../../../../core/theme/app_theme.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/otp_pin_input.dart';
 
-class ResetPasswordView extends GetView<AuthController> {
+class ResetPasswordView extends StatefulWidget {
   const ResetPasswordView({super.key});
+
+  @override
+  State<ResetPasswordView> createState() => _ResetPasswordViewState();
+}
+
+class _ResetPasswordViewState extends State<ResetPasswordView> {
+  final _formKey = GlobalKey<FormState>();
+  final _newPasswordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+
+  String _otpCode = '';
+  bool _isNewPasswordHidden = true;
+  bool _isConfirmPasswordHidden = true;
+
+  AuthController get _controller => Get.find<AuthController>();
+
+  @override
+  void dispose() {
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final isValid = _formKey.currentState?.validate() ?? false;
+    if (!isValid) return;
+    await _controller.resetPassword(
+      code: _otpCode,
+      newPassword: _newPasswordController.text,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +86,7 @@ class ResetPasswordView extends GetView<AuthController> {
                   const SizedBox(height: 8),
                   Obx(
                     () => Text(
-                      '${'reset_password_subtitle'.tr}\n${controller.pendingEmail.value}',
+                      '${'reset_password_subtitle'.tr}\n${_controller.pendingEmail.value}',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14.5,
@@ -66,7 +97,7 @@ class ResetPasswordView extends GetView<AuthController> {
                   ),
                   const SizedBox(height: 20),
                   Obx(() {
-                    final trialCode = controller.trialVerificationCode.value;
+                    final trialCode = _controller.trialVerificationCode.value;
                     if (trialCode.isEmpty) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 16),
@@ -102,7 +133,7 @@ class ResetPasswordView extends GetView<AuthController> {
                               children: [
                                 TextButton(
                                   onPressed: () {
-                                    controller.resetOtpCode.value = trialCode;
+                                    setState(() => _otpCode = trialCode);
                                   },
                                   child: Text('fill_now'.tr),
                                 ),
@@ -136,30 +167,27 @@ class ResetPasswordView extends GetView<AuthController> {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Form(
-                        key: controller.resetPasswordFormKey,
+                        key: _formKey,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Obx(
-                              () => OtpPinInput(
-                                externalCode: controller.resetOtpCode.value,
-                                onChanged: (value) =>
-                                    controller.resetOtpCode.value = value,
-                              ),
+                            OtpPinInput(
+                              externalCode: _otpCode,
+                              onChanged: (value) => _otpCode = value,
                             ),
                             const SizedBox(height: 12),
                             Align(
                               alignment: AlignmentDirectional.centerEnd,
                               child: Obx(() {
                                 final seconds =
-                                    controller.resendSecondsLeft.value;
+                                    _controller.resendSecondsLeft.value;
                                 final isResending =
-                                    controller.isResending.value;
+                                    _controller.isResending.value;
                                 return TextButton(
                                   onPressed: (seconds > 0 || isResending)
                                       ? null
-                                      : () => controller.resendOtp(
+                                      : () => _controller.resendOtp(
                                           purpose: 'PasswordReset',
                                         ),
                                   child: Text(
@@ -176,69 +204,60 @@ class ResetPasswordView extends GetView<AuthController> {
                               }),
                             ),
                             const SizedBox(height: 8),
-                            Obx(
-                              () => TextFormField(
-                                controller:
-                                    controller.resetNewPasswordController,
-                                obscureText:
-                                    controller.isResetPasswordHidden.value,
-                                textInputAction: TextInputAction.next,
-                                validator: controller.validatePassword,
-                                decoration: InputDecoration(
-                                  labelText: 'new_password_label'.tr,
-                                  hintText: 'new_password_hint'.tr,
-                                  prefixIcon: const Icon(Icons.lock_outline),
-                                  suffixIcon: IconButton(
-                                    onPressed: controller
-                                        .toggleResetPasswordVisibility,
-                                    tooltip:
-                                        controller.isResetPasswordHidden.value
-                                        ? 'show_password'.tr
-                                        : 'hide_password'.tr,
-                                    icon: Icon(
-                                      controller.isResetPasswordHidden.value
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                    ),
+                            TextFormField(
+                              controller: _newPasswordController,
+                              obscureText: _isNewPasswordHidden,
+                              textInputAction: TextInputAction.next,
+                              validator: _controller.validatePassword,
+                              decoration: InputDecoration(
+                                labelText: 'new_password_label'.tr,
+                                hintText: 'new_password_hint'.tr,
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(
+                                    () => _isNewPasswordHidden =
+                                        !_isNewPasswordHidden,
+                                  ),
+                                  tooltip: _isNewPasswordHidden
+                                      ? 'show_password'.tr
+                                      : 'hide_password'.tr,
+                                  icon: Icon(
+                                    _isNewPasswordHidden
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
                                   ),
                                 ),
                               ),
                             ),
                             const SizedBox(height: 16),
-                            Obx(
-                              () => TextFormField(
-                                controller:
-                                    controller.resetConfirmPasswordController,
-                                obscureText: controller
-                                    .isResetConfirmPasswordHidden
-                                    .value,
-                                textInputAction: TextInputAction.done,
-                                validator:
-                                    controller.validateResetConfirmPassword,
-                                onFieldSubmitted: (_) =>
-                                    controller.resetPassword(),
-                                decoration: InputDecoration(
-                                  labelText: 'confirm_password_label'.tr,
-                                  hintText: 'confirm_password_hint'.tr,
-                                  prefixIcon: const Icon(
-                                    Icons.lock_reset_outlined,
+                            TextFormField(
+                              controller: _confirmPasswordController,
+                              obscureText: _isConfirmPasswordHidden,
+                              textInputAction: TextInputAction.done,
+                              validator: (value) =>
+                                  _controller.validateConfirmPasswordMatch(
+                                    value,
+                                    _newPasswordController.text,
                                   ),
-                                  suffixIcon: IconButton(
-                                    onPressed: controller
-                                        .toggleResetConfirmPasswordVisibility,
-                                    tooltip:
-                                        controller
-                                            .isResetConfirmPasswordHidden
-                                            .value
-                                        ? 'show_password'.tr
-                                        : 'hide_password'.tr,
-                                    icon: Icon(
-                                      controller
-                                              .isResetConfirmPasswordHidden
-                                              .value
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                    ),
+                              onFieldSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: 'confirm_password_label'.tr,
+                                hintText: 'confirm_password_hint'.tr,
+                                prefixIcon: const Icon(
+                                  Icons.lock_reset_outlined,
+                                ),
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(
+                                    () => _isConfirmPasswordHidden =
+                                        !_isConfirmPasswordHidden,
+                                  ),
+                                  tooltip: _isConfirmPasswordHidden
+                                      ? 'show_password'.tr
+                                      : 'hide_password'.tr,
+                                  icon: Icon(
+                                    _isConfirmPasswordHidden
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
                                   ),
                                 ),
                               ),
@@ -246,10 +265,10 @@ class ResetPasswordView extends GetView<AuthController> {
                             const SizedBox(height: 24),
                             Obx(
                               () => FilledButton(
-                                onPressed: controller.isLoading.value
+                                onPressed: _controller.isLoading.value
                                     ? null
-                                    : controller.resetPassword,
-                                child: controller.isLoading.value
+                                    : _submit,
+                                child: _controller.isLoading.value
                                     ? SizedBox(
                                         width: 22,
                                         height: 22,

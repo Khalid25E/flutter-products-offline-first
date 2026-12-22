@@ -9,17 +9,19 @@ class AuthBinding extends Bindings {
   @override
   void dependencies() {
     if (!Get.isRegistered<AuthRepository>()) {
-      Get.lazyPut<AuthRepository>(
-        () => AuthRepository(
+      Get.put<AuthRepository>(
+        AuthRepository(
           dioClient: Get.find<DioClient>(),
           tokenStorage: Get.find<TokenStorageService>(),
         ),
+        permanent: true,
       );
     }
 
     if (!Get.isRegistered<AuthController>()) {
-      Get.lazyPut<AuthController>(
-        () => AuthController(authRepository: Get.find<AuthRepository>()),
+      Get.put<AuthController>(
+        AuthController(authRepository: Get.find<AuthRepository>()),
+        permanent: true,
       );
     }
   }

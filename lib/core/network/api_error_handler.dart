@@ -10,6 +10,7 @@ class ApiFailure implements Exception {
     this.statusCode,
     this.errorCode,
     this.devOtp,
+    this.retryAfterSeconds,
   });
 
   final String message;
@@ -20,6 +21,9 @@ class ApiFailure implements Exception {
 
   /// Optional trial verification code returned by server in test environments.
   final String? devOtp;
+
+  /// Optional cooldown duration in seconds returned on HTTP 429 responses.
+  final int? retryAfterSeconds;
 
   bool get isEmailNotVerified =>
       errorCode?.toUpperCase() == 'EMAIL_NOT_VERIFIED';
@@ -136,6 +140,24 @@ class ApiErrorHandler {
       );
     }
 
+    if (statusCode == 429) {
+      final retrySeconds = _extractRetryAfterSeconds(
+        data,
+        error.response?.headers.value('retry-after'),
+      );
+      final msg = (retrySeconds != null && retrySeconds > 0)
+          ? _msg('err_too_many_requests_wait').replaceAll(
+              '@seconds',
+              '$retrySeconds',
+            )
+          : _msg('err_too_many_requests');
+      return ApiFailure(
+        message: msg,
+        statusCode: statusCode,
+        retryAfterSeconds: retrySeconds,
+      );
+    }
+
     if (statusCode != null && statusCode >= 500) {
       return ApiFailure(
         message: _msg('err_server'),
@@ -186,6 +208,24 @@ class ApiErrorHandler {
       if (raw != null && raw.toString().trim().isNotEmpty) {
         return raw.toString().trim();
       }
+    }
+    return null;
+  }
+
+  static int? _extractRetryAfterSeconds(dynamic data, String? headerValue) {
+    if (data is Map) {
+      final raw =
+          data['retryAfterSeconds'] ??
+          data['RetryAfterSeconds'] ??
+          data['retryAfter'] ??
+          data['RetryAfter'];
+      if (raw is int) return raw;
+      if (raw is num) return raw.ceil();
+      final parsed = int.tryParse(raw?.toString().trim() ?? '');
+      if (parsed != null) return parsed;
+    }
+    if (headerValue != null && headerValue.trim().isNotEmpty) {
+      return int.tryParse(headerValue.trim());
     }
     return null;
   }

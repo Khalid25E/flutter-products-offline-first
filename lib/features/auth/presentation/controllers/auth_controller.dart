@@ -13,24 +13,6 @@ class AuthController extends GetxController {
 
   final AuthRepository _authRepository;
 
-  final loginFormKey = GlobalKey<FormState>();
-  final registerFormKey = GlobalKey<FormState>();
-  final forgotPasswordFormKey = GlobalKey<FormState>();
-  final resetPasswordFormKey = GlobalKey<FormState>();
-
-  final loginEmailController = TextEditingController();
-  final loginPasswordController = TextEditingController();
-
-  final registerFullNameController = TextEditingController();
-  final registerStoreNameController = TextEditingController();
-  final registerEmailController = TextEditingController();
-  final registerPasswordController = TextEditingController();
-  final registerConfirmPasswordController = TextEditingController();
-
-  final forgotEmailController = TextEditingController();
-  final resetNewPasswordController = TextEditingController();
-  final resetConfirmPasswordController = TextEditingController();
-
   static const List<String> availableCurrencies = [
     'ر.ي',
     'ر.س',
@@ -40,19 +22,13 @@ class AuthController extends GetxController {
   ];
 
   final selectedCurrency = 'ر.ي'.obs;
-
   final isLoading = false.obs;
   final isResending = false.obs;
-  final isPasswordHidden = true.obs;
-  final isRegisterPasswordHidden = true.obs;
-  final isConfirmPasswordHidden = true.obs;
-  final isResetPasswordHidden = true.obs;
-  final isResetConfirmPasswordHidden = true.obs;
 
   final pendingEmail = ''.obs;
+  final pendingPhone = ''.obs;
+  final deliveryChannel = 'email'.obs;
   final trialVerificationCode = ''.obs;
-  final otpCode = ''.obs;
-  final resetOtpCode = ''.obs;
   final resendSecondsLeft = 0.obs;
 
   Timer? _resendTimer;
@@ -61,59 +37,71 @@ class AuthController extends GetxController {
     r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
   );
 
+  static final RegExp _yemenPhoneRegex = RegExp(r'^7[01378]\d{7}$');
+  static final RegExp _intlPhoneRegex = RegExp(r'^\d{8,12}$');
+
+  /// Normalizes a phone number by converting Arabic/Persian numerals to English,
+  /// removing non-digits/spaces, and stripping leading zeros.
+  static String normalizePhoneNumber(String raw) {
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+    var normalized = raw.trim();
+    for (var i = 0; i < arabicDigits.length; i++) {
+      normalized = normalized.replaceAll(arabicDigits[i], i.toString());
+      normalized = normalized.replaceAll(persianDigits[i], i.toString());
+    }
+    var digitsOnly = normalized.replaceAll(RegExp(r'[^0-9]'), '');
+    while (digitsOnly.startsWith('0')) {
+      digitsOnly = digitsOnly.substring(1);
+    }
+    return digitsOnly;
+  }
+
+  static String? validatePhoneNumber(
+    String? raw, {
+    required String countryCode,
+  }) {
+    final normalized = normalizePhoneNumber(raw ?? '');
+    if (normalized.isEmpty) {
+      return 'val_phone_required'.tr;
+    }
+    if (countryCode.trim() == '+967') {
+      if (!_yemenPhoneRegex.hasMatch(normalized)) {
+        return 'val_yemen_phone_invalid'.tr;
+      }
+      return null;
+    }
+    if (!_intlPhoneRegex.hasMatch(normalized)) {
+      return 'val_intl_phone_invalid'.tr;
+    }
+    return null;
+  }
+
   @override
   void onInit() {
     super.onInit();
-    final args = Get.arguments;
+    syncFromRouteArguments(Get.arguments);
+  }
+
+  @override
+  void onClose() {
+    _resendTimer?.cancel();
+    super.onClose();
+  }
+
+  void syncFromRouteArguments(dynamic args) {
     if (args is String && args.trim().isNotEmpty) {
-      loginEmailController.text = args.trim();
+      pendingEmail.value = args.trim();
     } else if (args is Map) {
       final emailArg = args['email']?.toString().trim();
       if (emailArg != null && emailArg.isNotEmpty) {
         pendingEmail.value = emailArg;
-        loginEmailController.text = emailArg;
       }
       final codeArg = args['devOtp']?.toString().trim();
       if (codeArg != null && codeArg.isNotEmpty) {
         trialVerificationCode.value = codeArg;
       }
     }
-  }
-
-  @override
-  void onClose() {
-    _resendTimer?.cancel();
-    loginEmailController.dispose();
-    loginPasswordController.dispose();
-    registerFullNameController.dispose();
-    registerStoreNameController.dispose();
-    registerEmailController.dispose();
-    registerPasswordController.dispose();
-    registerConfirmPasswordController.dispose();
-    forgotEmailController.dispose();
-    resetNewPasswordController.dispose();
-    resetConfirmPasswordController.dispose();
-    super.onClose();
-  }
-
-  void togglePasswordVisibility() {
-    isPasswordHidden.value = !isPasswordHidden.value;
-  }
-
-  void toggleRegisterPasswordVisibility() {
-    isRegisterPasswordHidden.value = !isRegisterPasswordHidden.value;
-  }
-
-  void toggleConfirmPasswordVisibility() {
-    isConfirmPasswordHidden.value = !isConfirmPasswordHidden.value;
-  }
-
-  void toggleResetPasswordVisibility() {
-    isResetPasswordHidden.value = !isResetPasswordHidden.value;
-  }
-
-  void toggleResetConfirmPasswordVisibility() {
-    isResetConfirmPasswordHidden.value = !isResetConfirmPasswordHidden.value;
   }
 
   void selectCurrency(String currency) {
@@ -177,44 +165,39 @@ class AuthController extends GetxController {
     return null;
   }
 
-  String? validateConfirmPassword(String? value) {
+  String? validateConfirmPasswordMatch(String? value, String expectedPassword) {
     final text = value ?? '';
     if (text.isEmpty) {
       return 'val_confirm_password_required'.tr;
     }
-    if (text != registerPasswordController.text) {
+    if (text != expectedPassword) {
       return 'val_passwords_mismatch'.tr;
     }
     return null;
   }
 
-  String? validateResetConfirmPassword(String? value) {
-    final text = value ?? '';
-    if (text.isEmpty) {
-      return 'val_confirm_password_required'.tr;
-    }
-    if (text != resetNewPasswordController.text) {
-      return 'val_passwords_mismatch'.tr;
-    }
-    return null;
-  }
-
-  Future<void> login() async {
-    final isValid = loginFormKey.currentState?.validate() ?? false;
-    if (!isValid || isLoading.value) return;
+  Future<void> login({
+    required String email,
+    required String password,
+  }) async {
+    if (isLoading.value) return;
 
     isLoading.value = true;
-    final email = loginEmailController.text.trim();
+    final trimmedEmail = email.trim();
     try {
       await _authRepository.login(
-        email: email,
-        password: loginPasswordController.text,
+        email: trimmedEmail,
+        password: password,
       );
+      pendingEmail.value = '';
+      pendingPhone.value = '';
+      deliveryChannel.value = 'email';
+      trialVerificationCode.value = '';
       Get.offAllNamed(AppRoutes.main);
     } on ApiFailure catch (failure) {
       if (failure.isEmailNotVerified) {
-        pendingEmail.value = email;
-        otpCode.value = '';
+        pendingEmail.value = trimmedEmail;
+        deliveryChannel.value = 'email';
         trialVerificationCode.value = failure.devOtp ?? '';
         resendSecondsLeft.value = 0;
         Get.toNamed(AppRoutes.verifyOtp);
@@ -229,43 +212,73 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<void> register() async {
-    final isValid = registerFormKey.currentState?.validate() ?? false;
-    if (!isValid || isLoading.value) return;
+  Future<bool> register({
+    required String fullName,
+    required String storeName,
+    required String email,
+    required String password,
+    required String currency,
+    String? countryCode,
+    String? phoneNumber,
+  }) async {
+    if (isLoading.value) return false;
 
     isLoading.value = true;
-    final email = registerEmailController.text.trim();
+    final trimmedEmail = email.trim();
+    final cleanedCountry = countryCode?.trim();
+    final normalizedPhone = phoneNumber != null
+        ? normalizePhoneNumber(phoneNumber)
+        : '';
+
     try {
       final result = await _authRepository.register(
-        email: email,
-        password: registerPasswordController.text,
-        fullName: registerFullNameController.text.trim(),
-        storeName: registerStoreNameController.text.trim(),
-        currency: selectedCurrency.value,
+        email: trimmedEmail,
+        password: password,
+        fullName: fullName.trim(),
+        storeName: storeName.trim(),
+        currency: currency,
+        countryCode: (cleanedCountry != null && cleanedCountry.isNotEmpty)
+            ? cleanedCountry
+            : null,
+        phoneNumber: normalizedPhone.isNotEmpty ? normalizedPhone : null,
       );
 
-      pendingEmail.value = email;
-      loginEmailController.text = email;
-      otpCode.value = '';
+      pendingEmail.value = trimmedEmail;
+      if (result.phoneNumber != null && result.phoneNumber!.isNotEmpty) {
+        pendingPhone.value = result.phoneNumber!;
+      } else if (cleanedCountry != null &&
+          cleanedCountry.isNotEmpty &&
+          normalizedPhone.isNotEmpty) {
+        pendingPhone.value = '$cleanedCountry $normalizedPhone';
+      } else {
+        pendingPhone.value = normalizedPhone;
+      }
+
+      deliveryChannel.value = result.deliveryChannel ?? 'email';
       trialVerificationCode.value = result.devOtp ?? '';
-      registerPasswordController.clear();
-      registerConfirmPasswordController.clear();
 
       startResendCountdown();
       Get.toNamed(AppRoutes.verifyOtp);
-      _showSuccessSnackbar('register_success_otp'.tr);
+      _showSuccessSnackbar(
+        deliveryChannel.value == 'sms'
+            ? 'register_success_otp_sms'.tr
+            : 'register_success_otp'.tr,
+      );
+      return true;
     } on ApiFailure catch (failure) {
       _showErrorSnackbar(failure.message);
+      return false;
     } catch (_) {
       _showErrorSnackbar('err_register_failed'.tr);
+      return false;
     } finally {
       isLoading.value = false;
     }
   }
 
-  Future<void> verifyOtp() async {
-    final code = otpCode.value.trim();
-    if (code.length != 6) {
+  Future<void> verifyOtp({required String code}) async {
+    final cleanedCode = code.trim();
+    if (cleanedCode.length != 6) {
       _showErrorSnackbar('otp_incomplete_error'.tr);
       return;
     }
@@ -276,16 +289,13 @@ class AuthController extends GetxController {
     try {
       await _authRepository.verifyOtp(
         email: email,
-        code: code,
+        code: cleanedCode,
       );
 
       trialVerificationCode.value = '';
-      otpCode.value = '';
       _resendTimer?.cancel();
       resendSecondsLeft.value = 0;
 
-      loginEmailController.text = email;
-      loginPasswordController.clear();
       Get.offAllNamed(AppRoutes.login, arguments: email);
       _showSuccessSnackbar('otp_verified_success'.tr);
     } on ApiFailure catch (failure) {
@@ -297,7 +307,10 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<void> resendOtp({required String purpose}) async {
+  Future<void> resendOtp({
+    required String purpose,
+    String? channel,
+  }) async {
     if (resendSecondsLeft.value > 0 || isResending.value) return;
     final email = pendingEmail.value.trim();
     if (email.isEmpty) return;
@@ -307,13 +320,29 @@ class AuthController extends GetxController {
       final result = await _authRepository.resendOtp(
         email: email,
         purpose: purpose,
+        channel: channel,
       );
       if (result.devOtp != null && result.devOtp!.isNotEmpty) {
         trialVerificationCode.value = result.devOtp!;
       }
+      final nextChannel = result.deliveryChannel ?? channel;
+      if (nextChannel != null && nextChannel.isNotEmpty) {
+        deliveryChannel.value = nextChannel.toLowerCase();
+      }
       startResendCountdown();
-      _showSuccessSnackbar('otp_resent_success'.tr);
+      _showSuccessSnackbar(
+        deliveryChannel.value == 'email' && channel == 'email'
+            ? 'otp_resent_email_fallback_success'.tr
+            : (deliveryChannel.value == 'sms'
+                  ? 'otp_resent_sms_success'.tr
+                  : 'otp_resent_success'.tr),
+      );
     } on ApiFailure catch (failure) {
+      if (failure.statusCode == 429 &&
+          failure.retryAfterSeconds != null &&
+          failure.retryAfterSeconds! > 0) {
+        startResendCountdown(failure.retryAfterSeconds!);
+      }
       _showErrorSnackbar(failure.message);
     } catch (_) {
       _showErrorSnackbar('err_unexpected'.tr);
@@ -322,71 +351,71 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<void> sendForgotPasswordCode() async {
-    final isValid = forgotPasswordFormKey.currentState?.validate() ?? false;
-    if (!isValid || isLoading.value) return;
+  Future<bool> sendForgotPasswordCode({required String email}) async {
+    if (isLoading.value) return false;
 
     isLoading.value = true;
-    final email = forgotEmailController.text.trim();
+    final trimmedEmail = email.trim();
     try {
-      final result = await _authRepository.forgotPassword(email: email);
-      pendingEmail.value = email;
-      resetOtpCode.value = '';
-      resetNewPasswordController.clear();
-      resetConfirmPasswordController.clear();
+      final result = await _authRepository.forgotPassword(email: trimmedEmail);
+      pendingEmail.value = trimmedEmail;
       trialVerificationCode.value = result.devOtp ?? '';
 
       startResendCountdown();
       Get.toNamed(AppRoutes.resetPassword);
       _showSuccessSnackbar('forgot_code_sent'.tr);
+      return true;
     } on ApiFailure catch (failure) {
       _showErrorSnackbar(failure.message);
+      return false;
     } catch (_) {
       _showErrorSnackbar('err_unexpected'.tr);
+      return false;
     } finally {
       isLoading.value = false;
     }
   }
 
-  Future<void> resetPassword() async {
-    final isValid = resetPasswordFormKey.currentState?.validate() ?? false;
-    final code = resetOtpCode.value.trim();
-    if (code.length != 6) {
+  Future<bool> resetPassword({
+    required String code,
+    required String newPassword,
+  }) async {
+    final cleanedCode = code.trim();
+    if (cleanedCode.length != 6) {
       _showErrorSnackbar('otp_incomplete_error'.tr);
-      return;
+      return false;
     }
-    if (!isValid || isLoading.value) return;
+    if (isLoading.value) return false;
 
     isLoading.value = true;
     final email = pendingEmail.value.trim();
     try {
       await _authRepository.resetPassword(
         email: email,
-        code: code,
-        newPassword: resetNewPasswordController.text,
+        code: cleanedCode,
+        newPassword: newPassword,
       );
 
       trialVerificationCode.value = '';
-      resetOtpCode.value = '';
-      resetNewPasswordController.clear();
-      resetConfirmPasswordController.clear();
       _resendTimer?.cancel();
       resendSecondsLeft.value = 0;
 
-      loginEmailController.text = email;
-      loginPasswordController.clear();
       Get.offAllNamed(AppRoutes.login, arguments: email);
       _showSuccessSnackbar('reset_password_success'.tr);
+      return true;
     } on ApiFailure catch (failure) {
       _showErrorSnackbar(failure.message);
+      return false;
     } catch (_) {
       _showErrorSnackbar('err_unexpected'.tr);
+      return false;
     } finally {
       isLoading.value = false;
     }
   }
 
   void _showSuccessSnackbar(String message) {
+    if (Get.testMode && Get.overlayContext == null) return;
     Get.snackbar(
       'success_title'.tr,
       message,
@@ -399,6 +428,7 @@ class AuthController extends GetxController {
   }
 
   void _showInfoSnackbar(String message) {
+    if (Get.testMode && Get.overlayContext == null) return;
     Get.snackbar(
       'warning_title'.tr,
       message,
@@ -411,6 +441,7 @@ class AuthController extends GetxController {
   }
 
   void _showErrorSnackbar(String message) {
+    if (Get.testMode && Get.overlayContext == null) return;
     Get.snackbar(
       'warning_title'.tr,
       message,

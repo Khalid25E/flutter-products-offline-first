@@ -135,17 +135,20 @@ class ExpenseRepository {
     DateTime? expenseDate,
   }) async {
     try {
+      final resolvedCategory = (category != null && category.trim().isNotEmpty)
+          ? category.trim()
+          : 'عام';
+      final cleanedNotes = (notes != null && notes.trim().isNotEmpty)
+          ? notes.trim()
+          : null;
+
       final response = await _dioClient.dio.post(
         ApiConfig.expensesEndpoint,
         data: {
           'title': title.trim(),
-          'category': (category != null && category.trim().isNotEmpty)
-              ? category.trim()
-              : null,
+          'category': resolvedCategory,
           'amount': amount,
-          'notes': (notes != null && notes.trim().isNotEmpty)
-              ? notes.trim()
-              : null,
+          'notes': ?cleanedNotes,
           'expenseDate': (expenseDate ?? DateTime.now()).toIso8601String(),
         },
       );
@@ -166,13 +169,20 @@ class ExpenseRepository {
     String? notes,
     required bool isOnline,
   }) async {
+    final resolvedCategory = (category != null && category.trim().isNotEmpty)
+        ? category.trim()
+        : 'عام';
+    final cleanedNotes = (notes != null && notes.trim().isNotEmpty)
+        ? notes.trim()
+        : null;
+
     if (isOnline) {
       try {
         final remote = await createExpense(
           title: title,
-          category: category,
+          category: resolvedCategory,
           amount: amount,
-          notes: notes,
+          notes: cleanedNotes,
         );
         if (remote != null) {
           final cached = _readList(_cachedKey, _memCached);
@@ -187,9 +197,9 @@ class ExpenseRepository {
 
     final offline = ExpenseModel.createOffline(
       title: title,
-      category: category,
+      category: resolvedCategory,
       amount: amount,
-      notes: notes,
+      notes: cleanedNotes,
     );
     final pending = _readList(_pendingKey, _memPending);
     pending.insert(0, offline);

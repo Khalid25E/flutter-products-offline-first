@@ -21,6 +21,8 @@ class AuthRepository {
     String? fullName,
     String? storeName,
     String? currency,
+    String? countryCode,
+    String? phoneNumber,
   }) async {
     try {
       final response = await _dioClient.dio.post(
@@ -34,6 +36,10 @@ class AuthRepository {
             'storeName': storeName.trim(),
           if (currency != null && currency.trim().isNotEmpty)
             'currency': currency.trim(),
+          if (countryCode != null && countryCode.trim().isNotEmpty)
+            'countryCode': countryCode.trim(),
+          if (phoneNumber != null && phoneNumber.trim().isNotEmpty)
+            'phoneNumber': phoneNumber.trim(),
         },
       );
       return OtpActionResponse.fromDynamic(response.data);
@@ -62,6 +68,7 @@ class AuthRepository {
   Future<OtpActionResponse> resendOtp({
     required String email,
     required String purpose,
+    String? channel,
   }) async {
     try {
       final response = await _dioClient.dio.post(
@@ -69,6 +76,8 @@ class AuthRepository {
         data: {
           'email': email.trim(),
           'purpose': purpose,
+          if (channel != null && channel.trim().isNotEmpty)
+            'channel': channel.trim(),
         },
       );
       return OtpActionResponse.fromDynamic(response.data);

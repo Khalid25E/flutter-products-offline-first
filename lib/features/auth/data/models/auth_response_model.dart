@@ -211,21 +211,44 @@ class OtpActionResponse {
   const OtpActionResponse({
     this.devOtp,
     this.message,
+    this.deliveryChannel,
+    this.phoneNumber,
   });
 
   final String? devOtp;
   final String? message;
+  final String? deliveryChannel;
+  final String? phoneNumber;
+
+  bool get isSmsChannel => deliveryChannel?.toLowerCase() == 'sms';
 
   factory OtpActionResponse.fromDynamic(dynamic data) {
     if (data is Map) {
       final rawOtp =
           data['devOtp'] ?? data['DevOtp'] ?? data['otp'] ?? data['Otp'];
       final rawMessage = data['message'] ?? data['Message'];
+      final rawChannel =
+          data['deliveryChannel'] ??
+          data['DeliveryChannel'] ??
+          data['channel'] ??
+          data['Channel'];
+      final rawPhone =
+          data['phoneNumber'] ??
+          data['PhoneNumber'] ??
+          data['maskedPhone'] ??
+          data['phone'];
+      final parsedChannel = rawChannel?.toString().trim().toLowerCase();
       return OtpActionResponse(
         devOtp: rawOtp?.toString().trim().isNotEmpty == true
             ? rawOtp.toString().trim()
             : null,
         message: rawMessage?.toString().trim(),
+        deliveryChannel: (parsedChannel != null && parsedChannel.isNotEmpty)
+            ? parsedChannel
+            : null,
+        phoneNumber: rawPhone?.toString().trim().isNotEmpty == true
+            ? rawPhone.toString().trim()
+            : null,
       );
     }
     return const OtpActionResponse();

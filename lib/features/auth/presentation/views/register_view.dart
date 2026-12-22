@@ -1,12 +1,68 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/widgets/currency_dropdown_field.dart';
 import '../controllers/auth_controller.dart';
+import '../widgets/country_code_picker_field.dart';
 
-class RegisterView extends GetView<AuthController> {
+class RegisterView extends StatefulWidget {
   const RegisterView({super.key});
+
+  @override
+  State<RegisterView> createState() => _RegisterViewState();
+}
+
+class _RegisterViewState extends State<RegisterView> {
+  final _formKey = GlobalKey<FormState>();
+  final _fullNameController = TextEditingController();
+  final _storeNameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+
+  bool _isPasswordHidden = true;
+  bool _isConfirmPasswordHidden = true;
+  String _selectedCountryCode = '+967';
+  late String _selectedCurrency;
+
+  AuthController get _controller => Get.find<AuthController>();
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCurrency = _controller.selectedCurrency.value;
+  }
+
+  @override
+  void dispose() {
+    _fullNameController.dispose();
+    _storeNameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final ok = await _controller.register(
+      fullName: _fullNameController.text.trim(),
+      storeName: _storeNameController.text.trim(),
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+      currency: _selectedCurrency,
+      countryCode: _selectedCountryCode,
+      phoneNumber: _phoneController.text.trim(),
+    );
+    if (ok && mounted) {
+      _passwordController.clear();
+      _confirmPasswordController.clear();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,15 +121,15 @@ class RegisterView extends GetView<AuthController> {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Form(
-                        key: controller.registerFormKey,
+                        key: _formKey,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             TextFormField(
-                              controller: controller.registerFullNameController,
+                              controller: _fullNameController,
                               textInputAction: TextInputAction.next,
-                              validator: controller.validateFullName,
+                              validator: _controller.validateFullName,
                               decoration: InputDecoration(
                                 labelText: 'full_name_label'.tr,
                                 hintText: 'full_name_hint'.tr,
@@ -82,10 +138,9 @@ class RegisterView extends GetView<AuthController> {
                             ),
                             const SizedBox(height: 16),
                             TextFormField(
-                              controller:
-                                  controller.registerStoreNameController,
+                              controller: _storeNameController,
                               textInputAction: TextInputAction.next,
-                              validator: controller.validateStoreName,
+                              validator: _controller.validateStoreName,
                               decoration: InputDecoration(
                                 labelText: 'store_name_label'.tr,
                                 hintText: 'store_name_hint'.tr,
@@ -95,19 +150,19 @@ class RegisterView extends GetView<AuthController> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            Obx(
-                              () => CurrencyDropdownField(
-                                selectedSymbol:
-                                    controller.selectedCurrency.value,
-                                onChanged: controller.selectCurrency,
-                              ),
+                            CurrencyDropdownField(
+                              selectedSymbol: _selectedCurrency,
+                              onChanged: (value) {
+                                setState(() => _selectedCurrency = value);
+                                _controller.selectCurrency(value);
+                              },
                             ),
                             const SizedBox(height: 16),
                             TextFormField(
-                              controller: controller.registerEmailController,
+                              controller: _emailController,
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
-                              validator: controller.validateEmail,
+                              validator: _controller.validateEmail,
                               decoration: InputDecoration(
                                 labelText: 'email_label'.tr,
                                 hintText: 'email_hint'.tr,
@@ -115,64 +170,100 @@ class RegisterView extends GetView<AuthController> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            Obx(
-                              () => TextFormField(
-                                controller:
-                                    controller.registerPasswordController,
-                                obscureText:
-                                    controller.isRegisterPasswordHidden.value,
-                                textInputAction: TextInputAction.next,
-                                validator: controller.validatePassword,
-                                decoration: InputDecoration(
-                                  labelText: 'password_label'.tr,
-                                  hintText: 'password_hint'.tr,
-                                  prefixIcon: const Icon(Icons.lock_outline),
-                                  suffixIcon: IconButton(
-                                    onPressed: controller
-                                        .toggleRegisterPasswordVisibility,
-                                    tooltip:
-                                        controller
-                                            .isRegisterPasswordHidden
-                                            .value
-                                        ? 'show_password'.tr
-                                        : 'hide_password'.tr,
-                                    icon: Icon(
-                                      controller.isRegisterPasswordHidden.value
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                CountryCodePickerButton(
+                                  selectedCode: _selectedCountryCode,
+                                  onChanged: (code) {
+                                    setState(() => _selectedCountryCode = code);
+                                  },
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _phoneController,
+                                    keyboardType: TextInputType.phone,
+                                    textDirection: TextDirection.ltr,
+                                    textInputAction: TextInputAction.next,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9٠-٩۰-۹\s\-]'),
+                                      ),
+                                    ],
+                                    validator: (value) =>
+                                        AuthController.validatePhoneNumber(
+                                          value,
+                                          countryCode: _selectedCountryCode,
+                                        ),
+                                    decoration: InputDecoration(
+                                      labelText: 'mobile_number_label'.tr,
+                                      hintText: _selectedCountryCode == '+967'
+                                          ? '77XXXXXXX'
+                                          : 'mobile_number_hint'.tr,
+                                      prefixIcon: const Icon(
+                                        Icons.phone_android_rounded,
+                                      ),
                                     ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _passwordController,
+                              obscureText: _isPasswordHidden,
+                              textInputAction: TextInputAction.next,
+                              validator: _controller.validatePassword,
+                              decoration: InputDecoration(
+                                labelText: 'password_label'.tr,
+                                hintText: 'password_hint'.tr,
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(
+                                    () =>
+                                        _isPasswordHidden = !_isPasswordHidden,
+                                  ),
+                                  tooltip: _isPasswordHidden
+                                      ? 'show_password'.tr
+                                      : 'hide_password'.tr,
+                                  icon: Icon(
+                                    _isPasswordHidden
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
                                   ),
                                 ),
                               ),
                             ),
                             const SizedBox(height: 16),
-                            Obx(
-                              () => TextFormField(
-                                controller: controller
-                                    .registerConfirmPasswordController,
-                                obscureText:
-                                    controller.isConfirmPasswordHidden.value,
-                                textInputAction: TextInputAction.done,
-                                validator: controller.validateConfirmPassword,
-                                onFieldSubmitted: (_) => controller.register(),
-                                decoration: InputDecoration(
-                                  labelText: 'confirm_password_label'.tr,
-                                  hintText: 'confirm_password_hint'.tr,
-                                  prefixIcon: const Icon(
-                                    Icons.lock_reset_outlined,
+                            TextFormField(
+                              controller: _confirmPasswordController,
+                              obscureText: _isConfirmPasswordHidden,
+                              textInputAction: TextInputAction.done,
+                              validator: (value) =>
+                                  _controller.validateConfirmPasswordMatch(
+                                    value,
+                                    _passwordController.text,
                                   ),
-                                  suffixIcon: IconButton(
-                                    onPressed: controller
-                                        .toggleConfirmPasswordVisibility,
-                                    tooltip:
-                                        controller.isConfirmPasswordHidden.value
-                                        ? 'show_password'.tr
-                                        : 'hide_password'.tr,
-                                    icon: Icon(
-                                      controller.isConfirmPasswordHidden.value
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                    ),
+                              onFieldSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: 'confirm_password_label'.tr,
+                                hintText: 'confirm_password_hint'.tr,
+                                prefixIcon: const Icon(
+                                  Icons.lock_reset_outlined,
+                                ),
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(
+                                    () => _isConfirmPasswordHidden =
+                                        !_isConfirmPasswordHidden,
+                                  ),
+                                  tooltip: _isConfirmPasswordHidden
+                                      ? 'show_password'.tr
+                                      : 'hide_password'.tr,
+                                  icon: Icon(
+                                    _isConfirmPasswordHidden
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
                                   ),
                                 ),
                               ),
@@ -180,10 +271,10 @@ class RegisterView extends GetView<AuthController> {
                             const SizedBox(height: 24),
                             Obx(
                               () => FilledButton(
-                                onPressed: controller.isLoading.value
+                                onPressed: _controller.isLoading.value
                                     ? null
-                                    : controller.register,
-                                child: controller.isLoading.value
+                                    : _submit,
+                                child: _controller.isLoading.value
                                     ? SizedBox(
                                         width: 22,
                                         height: 22,
@@ -212,7 +303,7 @@ class RegisterView extends GetView<AuthController> {
                       TextButton(
                         onPressed: () {
                           if (Get.previousRoute == AppRoutes.login) {
-                            Get.back();
+                            Navigator.of(context).pop();
                           } else {
                             Get.offAllNamed(AppRoutes.login);
                           }

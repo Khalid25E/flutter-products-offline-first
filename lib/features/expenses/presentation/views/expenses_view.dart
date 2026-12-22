@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/theme/app_theme.dart';
@@ -323,21 +324,27 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
 
   double? _parseDouble(String raw) {
     const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
     var normalized = raw.trim().replaceAll(',', '.').replaceAll('٫', '.');
     for (var i = 0; i < arabicDigits.length; i++) {
       normalized = normalized.replaceAll(arabicDigits[i], i.toString());
+      normalized = normalized.replaceAll(persianDigits[i], i.toString());
     }
     return double.tryParse(normalized);
   }
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final amount = _parseDouble(_amountCtrl.text)!;
+    final amount = _parseDouble(_amountCtrl.text);
+    if (amount == null || amount <= 0) return;
+
+    final rawCategory = _categoryCtrl.text.trim();
+    final rawNotes = _notesCtrl.text.trim();
     final ok = await widget.controller.addExpense(
       title: _titleCtrl.text.trim(),
-      category: _categoryCtrl.text.trim(),
+      category: rawCategory.isEmpty ? null : rawCategory,
       amount: amount,
-      notes: _notesCtrl.text.trim(),
+      notes: rawNotes.isEmpty ? null : rawNotes,
     );
     if (ok && mounted) {
       Navigator.of(context).pop();
@@ -398,6 +405,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹.,٫]')),
+                ],
                 textInputAction: TextInputAction.next,
                 validator: (v) {
                   final val = _parseDouble(v ?? '');

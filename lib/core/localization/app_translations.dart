@@ -637,6 +637,34 @@ class AppTranslations extends Translations {
 
     'pos_cart_empty_hint':
         'اضغط على أي منتج من القائمة لإضافته فوراً إلى سلة البيع.',
+    'purchase_new_product_btn': 'منتج جديد',
+    'purchase_add_item_btn': 'إضافة',
+    'quick_add_product_title': 'إضافة منتج سريع للمخزون',
+    'quick_add_product_subtitle':
+        'سيُحفظ المنتج في المخزون بكمية 0 ويُختار تلقائياً داخل فاتورة الشراء.',
+
+    // Mobile Phone + Country Code & SMS / Email Fallback OTP
+    'select_country_code_title': 'اختر رمز الدولة',
+    'mobile_number_label': 'رقم الجوال',
+    'mobile_number_hint': 'أدخل رقم الجوال',
+    'val_phone_required': 'يرجى إدخال رقم الجوال.',
+    'val_yemen_phone_invalid':
+        'أدخل رقماً يمنياً صحيحاً من 9 أرقام يبدأ بـ 77 أو 78 أو 71 أو 73 أو 70',
+    'val_intl_phone_invalid':
+        'أدخل رقم جوال صحيحاً يتكون من 8 إلى 12 رقماً.',
+    'register_success_otp_sms':
+        'تم إنشاء الحساب! أدخل رمز التحقق المرسل برسالة نصية إلى جوالك.',
+    'verify_otp_subtitle_sms':
+        'أدخل رمز التحقق المكوّن من 6 أرقام المرسل برسالة SMS إلى الرقم',
+    'otp_fallback_to_email_button':
+        'لم يصلك SMS؟ أرسل الرمز إلى البريد الإلكتروني',
+    'otp_resent_sms_success': 'تم إعادة إرسال رمز التحقق برسالة SMS إلى جوالك.',
+    'otp_resent_email_fallback_success':
+        'تم إرسال رمز التحقق إلى بريدك الإلكتروني بنجاح.',
+    'err_too_many_requests':
+        'تم إرسال محاولات كثيرة مؤقتاً. يرجى الانتظار قليلاً ثم المحاولة مجدداً.',
+    'err_too_many_requests_wait':
+        'يرجى الانتظار @seconds ثانية قبل إعادة المحاولة.',
   };
 
   static const Map<String, String> _en = {
@@ -1295,5 +1323,33 @@ class AppTranslations extends Translations {
 
     'pos_cart_empty_hint':
         'Tap any product from the list to add it to the sales cart immediately.',
+    'purchase_new_product_btn': 'New Product',
+    'purchase_add_item_btn': 'Add',
+    'quick_add_product_title': 'Quick Add Product',
+    'quick_add_product_subtitle':
+        'Saves the product to inventory with 0 stock and selects it automatically in this purchase.',
+
+    // Mobile Phone + Country Code & SMS / Email Fallback OTP
+    'select_country_code_title': 'Select Country Code',
+    'mobile_number_label': 'Mobile Number',
+    'mobile_number_hint': 'Enter mobile number',
+    'val_phone_required': 'Please enter your mobile number.',
+    'val_yemen_phone_invalid':
+        'Enter a valid 9-digit Yemeni number starting with 77, 78, 71, 73, or 70',
+    'val_intl_phone_invalid':
+        'Enter a valid mobile number between 8 and 12 digits.',
+    'register_success_otp_sms':
+        'Account created! Enter the verification code sent via SMS to your mobile.',
+    'verify_otp_subtitle_sms':
+        'Enter the 6-digit verification code sent via SMS to',
+    'otp_fallback_to_email_button': 'Didn\'t receive SMS? Send via Email',
+    'otp_resent_sms_success':
+        'A new verification code has been sent via SMS to your phone.',
+    'otp_resent_email_fallback_success':
+        'Verification code sent to your email address successfully.',
+    'err_too_many_requests':
+        'Too many attempts right now. Please wait a moment and try again.',
+    'err_too_many_requests_wait':
+        'Please wait @seconds seconds before trying again.',
   };
 }

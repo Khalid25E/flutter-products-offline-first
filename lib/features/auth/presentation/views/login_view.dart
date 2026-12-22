@@ -5,8 +5,57 @@ import '../../../../core/routes/app_routes.dart';
 import '../../../../core/services/app_settings_service.dart';
 import '../controllers/auth_controller.dart';
 
-class LoginView extends GetView<AuthController> {
+class LoginView extends StatefulWidget {
   const LoginView({super.key});
+
+  @override
+  State<LoginView> createState() => _LoginViewState();
+}
+
+class _LoginViewState extends State<LoginView> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _emailController;
+  late final TextEditingController _passwordController;
+  bool _isPasswordHidden = true;
+
+  AuthController get _controller => Get.find<AuthController>();
+
+  @override
+  void initState() {
+    super.initState();
+    String initialEmail = '';
+    final args = Get.arguments;
+    if (args is String && args.trim().isNotEmpty) {
+      initialEmail = args.trim();
+    } else if (args is Map) {
+      final emailArg = args['email']?.toString().trim();
+      if (emailArg != null && emailArg.isNotEmpty) {
+        initialEmail = emailArg;
+      }
+    }
+    if (initialEmail.isEmpty &&
+        Get.isRegistered<AuthController>() &&
+        _controller.pendingEmail.value.trim().isNotEmpty) {
+      initialEmail = _controller.pendingEmail.value.trim();
+    }
+    _emailController = TextEditingController(text: initialEmail);
+    _passwordController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    await _controller.login(
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -127,15 +176,15 @@ class LoginView extends GetView<AuthController> {
                           child: Padding(
                             padding: const EdgeInsets.all(20),
                             child: Form(
-                              key: controller.loginFormKey,
+                              key: _formKey,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   TextFormField(
-                                    controller: controller.loginEmailController,
+                                    controller: _emailController,
                                     keyboardType: TextInputType.emailAddress,
                                     textInputAction: TextInputAction.next,
-                                    validator: controller.validateEmail,
+                                    validator: _controller.validateEmail,
                                     decoration: InputDecoration(
                                       labelText: 'email_label'.tr,
                                       hintText: 'email_hint'.tr,
@@ -145,34 +194,30 @@ class LoginView extends GetView<AuthController> {
                                     ),
                                   ),
                                   const SizedBox(height: 16),
-                                  Obx(
-                                    () => TextFormField(
-                                      controller:
-                                          controller.loginPasswordController,
-                                      obscureText:
-                                          controller.isPasswordHidden.value,
-                                      textInputAction: TextInputAction.done,
-                                      validator: controller.validatePassword,
-                                      onFieldSubmitted: (_) =>
-                                          controller.login(),
-                                      decoration: InputDecoration(
-                                        labelText: 'password_label'.tr,
-                                        hintText: 'password_hint'.tr,
-                                        prefixIcon: const Icon(
-                                          Icons.lock_outline,
+                                  TextFormField(
+                                    controller: _passwordController,
+                                    obscureText: _isPasswordHidden,
+                                    textInputAction: TextInputAction.done,
+                                    validator: _controller.validatePassword,
+                                    onFieldSubmitted: (_) => _submit(),
+                                    decoration: InputDecoration(
+                                      labelText: 'password_label'.tr,
+                                      hintText: 'password_hint'.tr,
+                                      prefixIcon: const Icon(
+                                        Icons.lock_outline,
+                                      ),
+                                      suffixIcon: IconButton(
+                                        onPressed: () => setState(
+                                          () => _isPasswordHidden =
+                                              !_isPasswordHidden,
                                         ),
-                                        suffixIcon: IconButton(
-                                          onPressed: controller
-                                              .togglePasswordVisibility,
-                                          tooltip:
-                                              controller.isPasswordHidden.value
-                                              ? 'show_password'.tr
-                                              : 'hide_password'.tr,
-                                          icon: Icon(
-                                            controller.isPasswordHidden.value
-                                                ? Icons.visibility_outlined
-                                                : Icons.visibility_off_outlined,
-                                          ),
+                                        tooltip: _isPasswordHidden
+                                            ? 'show_password'.tr
+                                            : 'hide_password'.tr,
+                                        icon: Icon(
+                                          _isPasswordHidden
+                                              ? Icons.visibility_outlined
+                                              : Icons.visibility_off_outlined,
                                         ),
                                       ),
                                     ),
@@ -182,10 +227,11 @@ class LoginView extends GetView<AuthController> {
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: TextButton(
                                       onPressed: () {
-                                        controller.forgotEmailController.text =
-                                            controller.loginEmailController.text
-                                                .trim();
-                                        Get.toNamed(AppRoutes.forgotPassword);
+                                        Get.toNamed(
+                                          AppRoutes.forgotPassword,
+                                          arguments: _emailController.text
+                                              .trim(),
+                                        );
                                       },
                                       child: Text(
                                         'forgot_password_link'.tr,
@@ -198,10 +244,10 @@ class LoginView extends GetView<AuthController> {
                                   const SizedBox(height: 12),
                                   Obx(
                                     () => FilledButton(
-                                      onPressed: controller.isLoading.value
+                                      onPressed: _controller.isLoading.value
                                           ? null
-                                          : controller.login,
-                                      child: controller.isLoading.value
+                                          : _submit,
+                                      child: _controller.isLoading.value
                                           ? SizedBox(
                                               width: 22,
                                               height: 22,
