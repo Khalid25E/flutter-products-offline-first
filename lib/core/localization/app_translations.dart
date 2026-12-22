@@ -729,6 +729,42 @@ class AppTranslations extends Translations {
     'terms_s5_title': 'حذف الحساب وتحديث الشروط',
     'terms_s5_body':
         'يحق لك التوقف عن استخدام التطبيق أو حذف حسابك نهائياً في أي وقت من الإعدادات. قد نقوم بتحديث هذه الشروط مستقبلاً لتحسين الخدمة وسيتاح أحدث إصدار منها دائماً داخل هذه الشاشة.',
+
+    // UX Polish — Share Receipt, Quick Quantity, Quick Discount, Offline Customers
+    'share_receipt_button': 'مشاركة الإيصال',
+    'quick_qty_dialog_title': 'تعديل الكمية',
+    'quick_qty_input_label': 'الكمية المطلوبة',
+    'quick_qty_max_hint': 'الحد الأقصى المتاح: @max',
+    'val_quick_qty_invalid': 'أدخل كمية صحيحة أكبر من صفر.',
+    'quick_discount_5': 'خصم 5%',
+    'quick_discount_10': 'خصم 10%',
+    'clear_discount_chip': 'بدون خصم',
+    'discount_exceeds_subtotal_error':
+        'لا يمكن أن يتجاوز الخصم قيمة الإجمالي الفرعي.',
+    'customers_cached_offline_hint':
+        'عرض نسخة دفتر العملاء المحفوظة على الجهاز (دون إنترنت).',
+
+    // POS Final Polish — Cash Change, Hold Cart, Continuous Scan
+    'cash_received_optional_label': 'المبلغ المستلم من العميل (اختياري)',
+    'cash_exact_chip': 'مطابق',
+    'cash_change_due_label': 'الباقي للعميل: @amount',
+    'cash_shortage_warning_label': 'المبلغ المستلم أقل من الإجمالي بـ @amount',
+    'hold_cart_button': 'تعليق السلة',
+    'held_carts_button': 'المعلقة',
+    'held_carts_sheet_title': 'الفواتير المعلقة',
+    'no_held_carts': 'لا توجد فواتير معلقة حالياً.',
+    'restore_cart_button': 'استرجاع',
+    'cart_held_success': 'تم تعليق الفاتورة بنجاح.',
+    'held_cart_restored_success': 'تم استرجاع الفاتورة المعلقة.',
+    'held_cart_stock_adjusted':
+        'تم استرجاع الفاتورة مع تعديل بعض الكميات حسب المخزون المتاح حالياً.',
+    'held_cart_items_summary': '@count أصناف',
+    'continuous_scan_label': 'مسح متواصل',
+    'continuous_scan_ready_hint':
+        'امسح المنتجات تباعاً وستُضاف للسلة تلقائياً',
+    'continuous_scan_added_prefix': 'تمت الإضافة: @name',
+    'continuous_scan_cart_badge': 'السلة: @count',
+    'done_button': 'تم',
   };
 
   static const Map<String, String> _en = {
@@ -1479,5 +1515,41 @@ class AppTranslations extends Translations {
     'terms_s5_title': 'Account Deletion & Updates to Terms',
     'terms_s5_body':
         'You may stop using the app or permanently delete your account at any time from Settings. We may update these terms in the future to improve the service, and the latest version will always be available here.',
+
+    // UX Polish — Share Receipt, Quick Quantity, Quick Discount, Offline Customers
+    'share_receipt_button': 'Share Receipt',
+    'quick_qty_dialog_title': 'Edit Quantity',
+    'quick_qty_input_label': 'Quantity',
+    'quick_qty_max_hint': 'Maximum available: @max',
+    'val_quick_qty_invalid': 'Enter a valid quantity greater than zero.',
+    'quick_discount_5': '5% Off',
+    'quick_discount_10': '10% Off',
+    'clear_discount_chip': 'No Discount',
+    'discount_exceeds_subtotal_error':
+        'Discount cannot exceed the subtotal amount.',
+    'customers_cached_offline_hint':
+        'Showing saved customers ledger from this device (offline).',
+
+    // POS Final Polish — Cash Change, Hold Cart, Continuous Scan
+    'cash_received_optional_label': 'Amount Received from Customer (Optional)',
+    'cash_exact_chip': 'Exact',
+    'cash_change_due_label': 'Change due: @amount',
+    'cash_shortage_warning_label': 'Received amount is short by @amount',
+    'hold_cart_button': 'Hold Cart',
+    'held_carts_button': 'Held',
+    'held_carts_sheet_title': 'Held Carts',
+    'no_held_carts': 'No held carts right now.',
+    'restore_cart_button': 'Restore',
+    'cart_held_success': 'Cart held successfully.',
+    'held_cart_restored_success': 'Held cart restored.',
+    'held_cart_stock_adjusted':
+        'Cart restored with quantities adjusted to match current stock.',
+    'held_cart_items_summary': '@count items',
+    'continuous_scan_label': 'Continuous Scan',
+    'continuous_scan_ready_hint':
+        'Scan products one after another to add them automatically',
+    'continuous_scan_added_prefix': 'Added: @name',
+    'continuous_scan_cart_badge': 'Cart: @count',
+    'done_button': 'Done',
   };
 }

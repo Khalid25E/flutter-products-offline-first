@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart' hide Response;
@@ -84,7 +85,20 @@ void main() {
       );
 
       expect(find.byType(SplashView), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1050));
+      final annotated = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.descendant(
+          of: find.byType(SplashView),
+          matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        ),
+      );
+      expect(annotated.value, SystemUiOverlayStyle.light);
+
+      // Still showing SplashView at 1000ms (new duration is 1600ms)
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(find.byType(SplashView), findsOneWidget);
+
+      // Transitions after 1600ms
+      await tester.pump(const Duration(milliseconds: 700));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
@@ -127,7 +141,7 @@ void main() {
         ),
       );
 
-      await tester.pump(const Duration(milliseconds: 1050));
+      await tester.pump(const Duration(milliseconds: 1700));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -162,7 +176,7 @@ void main() {
         ),
       );
 
-      await tester.pump(const Duration(milliseconds: 1050));
+      await tester.pump(const Duration(milliseconds: 1700));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

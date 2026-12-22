@@ -14,9 +14,12 @@ import 'package:product_app/features/invoices/data/models/invoice_model.dart';
 import 'package:product_app/features/invoices/data/repositories/invoice_repository.dart';
 import 'package:product_app/features/invoices/presentation/controllers/invoice_controller.dart';
 import 'package:product_app/features/invoices/presentation/views/invoices_view.dart';
+import 'package:product_app/features/pos/presentation/controllers/pos_controller.dart';
+import 'package:product_app/features/products/data/models/product_model.dart';
 import 'package:product_app/features/products/data/repositories/product_repository.dart';
 import 'package:product_app/features/products/presentation/controllers/product_controller.dart';
 import 'package:product_app/features/products/presentation/views/products_view.dart';
+import 'package:product_app/features/settings/presentation/controllers/settings_controller.dart';
 
 import 'test_helpers.dart';
 
@@ -341,6 +344,107 @@ void main() {
 
       expect(find.text('مرتجع جزئي'), findsOneWidget);
       expect(find.textContaining('المسدّد: 250 / المتبقي: 250'), findsOneWidget);
+    },
+  );
+
+  test(
+    'CustomerRepository offline cache serves CustomerController & PosController offline and clears on logout without touching app_settings_box',
+    () async {
+      final settings = InMemorySettingsService();
+      await settings.setDarkMode(true);
+      await settings.setHasSeenOnboarding(true);
+
+      final storage = InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final customerRepo = CustomerRepository(
+        dioClient: dioClient,
+        useMemoryStore: true,
+      );
+      Get.put<CustomerRepository>(customerRepo);
+
+      await customerRepo.saveCachedCustomers([
+        CustomerModel(
+          id: 44,
+          name: 'فهد العمودي',
+          phone: '967771234567',
+          createdAt: DateTime(2026, 12, 1),
+          totalCredit: 500,
+          totalPaid: 100,
+          remainingDebt: 400,
+          unpaidInvoicesCount: 1,
+        ),
+      ]);
+
+      // 1) CustomerController loads cached customers offline without error
+      final customerController = CustomerController(
+        repository: customerRepo,
+        tokenStorage: storage,
+        network: network,
+      );
+      await customerController.fetchCustomers();
+      expect(customerController.customers.length, 1);
+      expect(customerController.customers.first.name, 'فهد العمودي');
+      expect(customerController.errorMessage.value, isEmpty);
+
+      // 2) PosController loads cached customers offline and links customerId on credit checkout
+      final productLocal = InMemoryProductLocalSource();
+      final item = ProductModel(
+        localId: 'server_c_1',
+        serverId: 5,
+        name: 'دقيق أبيض',
+        price: 80,
+        stockQuantity: 10,
+        minStockAlert: 2,
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      await productLocal.upsertProduct(item);
+
+      final posController = PosController(
+        invoiceRepository: InvoiceRepository(
+          dioClient: dioClient,
+          localSource: InMemoryInvoiceLocalSource(),
+        ),
+        productLocalSource: productLocal,
+        tokenStorage: storage,
+        network: network,
+        customerRepository: customerRepo,
+      );
+      posController.addToCart(item);
+      posController.setPaymentMethod('Credit');
+      expect(posController.customers.length, 1);
+      posController.selectCustomer(posController.customers.first);
+
+      final checkoutResult = await posController.checkout();
+      expect(checkoutResult, isNotNull);
+      expect(checkoutResult!.syncedWithServer, isFalse);
+      expect(checkoutResult.invoice.customerId, 44);
+      expect(checkoutResult.invoice.customerName, 'فهد العمودي');
+
+      // 3) Logout clears offline customers cache while preserving theme & onboarding preferences
+      final settingsController = SettingsController(
+        repository: FakeStoreSettingsRepository(
+          dioClient: dioClient,
+          tokenStorage: storage,
+        ),
+        tokenStorage: storage,
+        appSettings: settings,
+      );
+      await settingsController.logout();
+
+      expect(customerRepo.getCachedCustomers(), isEmpty);
+      expect(settings.isDarkMode.value, isTrue);
+      expect(settings.hasSeenOnboarding, isTrue);
     },
   );
 }

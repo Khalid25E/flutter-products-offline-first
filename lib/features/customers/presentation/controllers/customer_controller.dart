@@ -84,9 +84,18 @@ class CustomerController extends GetxController {
   }
 
   Future<void> fetchCustomers({bool showLoader = true}) async {
+    if (customers.isEmpty) {
+      final cached = _repository.getCachedCustomers();
+      if (cached.isNotEmpty) {
+        customers.assignAll(cached);
+      }
+    }
+
     if (!_network.isOnline.value) {
       if (customers.isEmpty) {
         errorMessage.value = 'customers_offline_notice'.tr;
+      } else {
+        errorMessage.value = '';
       }
       return;
     }
@@ -99,9 +108,13 @@ class CustomerController extends GetxController {
       final list = await _repository.getCustomers();
       customers.assignAll(list);
     } on ApiFailure catch (failure) {
-      errorMessage.value = failure.message;
+      if (customers.isEmpty) {
+        errorMessage.value = failure.message;
+      }
     } catch (_) {
-      errorMessage.value = 'err_unexpected'.tr;
+      if (customers.isEmpty) {
+        errorMessage.value = 'err_unexpected'.tr;
+      }
     } finally {
       isLoading.value = false;
     }

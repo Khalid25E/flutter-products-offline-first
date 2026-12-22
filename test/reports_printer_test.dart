@@ -618,4 +618,60 @@ void main() {
       expect(find.text('طباعة إيصال تجريبي'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'InvoicePdfService generates compact 80mm receipt PDF offline in AR and EN with customer and discount details',
+    (WidgetTester tester) async {
+      final creditInvoice = InvoiceModel(
+        localId: 'inv_80mm_1',
+        serverId: 105,
+        clientInvoiceId: 'INV-80MM-105',
+        invoiceNumber: 'INV-0105',
+        cashierName: 'سالم',
+        customerName: 'أحمد العلي',
+        subtotal: 300,
+        discount: 30,
+        total: 270,
+        totalProfit: 90,
+        paymentMethod: 'Credit',
+        isPaid: false,
+        items: const [
+          InvoiceItemModel(
+            productId: 1,
+            productName: 'زيت زيتون بكر',
+            quantity: 2,
+            unitPrice: 150,
+            unitCostPrice: 90,
+          ),
+        ],
+        createdAt: DateTime(2026, 12, 22, 18, 30),
+        updatedAt: DateTime(2026, 12, 22, 18, 30),
+      );
+
+      final result = await tester.runAsync(() async {
+        Get.locale = const Locale('ar');
+        final arBytes = await InvoicePdfService.buildReceiptPdf(
+          invoice: creditInvoice,
+          storeName: 'متجر الخير',
+          currency: 'ر.ي',
+          compact80mm: true,
+        );
+        Get.locale = const Locale('en');
+        final enBytes = await InvoicePdfService.buildReceiptPdf(
+          invoice: creditInvoice,
+          storeName: 'متجر الخير',
+          currency: 'ر.ي',
+          compact80mm: true,
+        );
+        return (arBytes, enBytes);
+      });
+
+      expect(result, isNotNull);
+      final (arBytes, enBytes) = result!;
+      expect(arBytes.length, greaterThan(1000));
+      expect(String.fromCharCodes(arBytes.take(4)), '%PDF');
+      expect(enBytes.length, greaterThan(1000));
+      expect(String.fromCharCodes(enBytes.take(4)), '%PDF');
+    },
+  );
 }

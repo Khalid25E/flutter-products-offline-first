@@ -305,7 +305,7 @@ class _ReceiptViewState extends State<ReceiptView> {
                             ),
                           )
                         : const Icon(Icons.share_rounded),
-                    label: Text('share_invoice_pdf'.tr),
+                    label: Text('share_receipt_button'.tr),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(

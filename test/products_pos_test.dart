@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart' hide Response;
@@ -6,6 +8,7 @@ import 'package:product_app/core/network/dio_client.dart';
 import 'package:product_app/core/network/network_service.dart';
 import 'package:product_app/core/services/notification_service.dart';
 import 'package:product_app/core/storage/token_storage_service.dart';
+import 'package:product_app/core/widgets/barcode_scanner_view.dart';
 import 'package:product_app/core/widgets/currency_dropdown_field.dart';
 import 'package:product_app/features/categories/data/repositories/category_repository.dart';
 import 'package:product_app/features/categories/presentation/controllers/category_controller.dart';
@@ -625,6 +628,534 @@ void main() {
       await tester.tap(find.text('شوكولاتة داكنة'));
       await tester.pumpAndSettle();
       expect(find.text('35 ر.ي'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'PosView quick quantity dialog edits item quantity with Arabic numerals and blocks exceeding available stock',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = InMemoryProductLocalSource();
+      final water = ProductModel(
+        localId: 'server_qty_1',
+        serverId: 201,
+        name: 'مياه صحية',
+        price: 10,
+        stockQuantity: 20,
+        minStockAlert: 5,
+        unitName: 'حبة',
+        secondaryUnitName: 'كرتون',
+        secondaryUnitFactor: 12,
+        secondaryUnitPrice: 110,
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      await productLocal.upsertProduct(water);
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      final posController = Get.put<PosController>(
+        PosController(
+          invoiceRepository: InvoiceRepository(
+            dioClient: dioClient,
+            localSource: InMemoryInvoiceLocalSource(),
+          ),
+          productLocalSource: productLocal,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(wrapTestApp(home: const PosView()));
+      await tester.pumpAndSettle();
+
+      // Add 1 piece to cart, then tap its quantity badge to open quick quantity dialog
+      posController.addToCart(water);
+      await tester.pumpAndSettle();
+
+      final qtyKey = Key('cart_qty_${posController.cartItems.first.cartKey}');
+      await tester.tap(find.byKey(qtyKey));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('تعديل الكمية'), findsOneWidget);
+
+      // Exceeding stock (25 > 20) must show validation error and keep dialog open
+      await tester.enterText(find.byType(TextFormField), '25');
+      await tester.tap(find.text('حسناً'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(posController.cartItems.first.quantity, 1);
+
+      // Valid Arabic numerals (١٢ = 12 <= 20) updates cart cleanly
+      await tester.enterText(find.byType(TextFormField), '١٢');
+      await tester.tap(find.text('حسناً'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(posController.cartItems.first.quantity, 12);
+      expect(posController.finalTotal, 120);
+
+      // Multi-unit check via setQuantity: 12 pieces already used -> adding carton (12) blocked (24 > 20)
+      expect(posController.addToCart(water, useSecondaryUnit: true), isFalse);
+      expect(posController.setQuantity(posController.cartItems.first.cartKey, 8), isTrue);
+      expect(posController.addToCart(water, useSecondaryUnit: true), isTrue);
+      // Now 8 pieces + 1 carton (12) = 20; trying to set carton qty to 2 must fail!
+      final cartonKey = posController.cartItems
+          .firstWhere((item) => item.isSecondary)
+          .cartKey;
+      expect(posController.setQuantity(cartonKey, 2), isFalse);
+
+      // Flush both queued GetX error snackbar timers before test teardown
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  test(
+    'PosController applies quick 5% and 10% discounts, clamps custom discount to subtotal, and saves net total on checkout',
+    () async {
+      final storage = InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = InMemoryProductLocalSource();
+      final coffee = ProductModel(
+        localId: 'server_disc_1',
+        serverId: 202,
+        name: 'بن يمني فاخر',
+        price: 100,
+        costPrice: 60,
+        stockQuantity: 10,
+        minStockAlert: 2,
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      await productLocal.upsertProduct(coffee);
+
+      final posController = PosController(
+        invoiceRepository: InvoiceRepository(
+          dioClient: dioClient,
+          localSource: InMemoryInvoiceLocalSource(),
+        ),
+        productLocalSource: productLocal,
+        tokenStorage: storage,
+        network: network,
+      );
+
+      posController.addToCart(coffee);
+      posController.incrementQuantity(coffee.localId); // subtotal = 200
+
+      // 5% discount -> 10 off, net 190
+      posController.applyDiscountPercent(5);
+      expect(posController.effectiveDiscount, 10);
+      expect(posController.finalTotal, 190);
+
+      // 10% discount -> 20 off, net 180
+      posController.applyDiscountPercent(10);
+      expect(posController.effectiveDiscount, 20);
+      expect(posController.finalTotal, 180);
+
+      // Tapping 10% again clears discount
+      posController.applyDiscountPercent(10);
+      expect(posController.effectiveDiscount, 0);
+      expect(posController.finalTotal, 200);
+
+      // Custom discount larger than subtotal (500 > 200) must clamp to 200 (never negative total)
+      posController.updateDiscount('500');
+      expect(posController.effectiveDiscount, 200);
+      expect(posController.finalTotal, 0);
+
+      // Apply clean custom discount of 25 and checkout -> invoice persists discount & net total 175
+      posController.updateDiscount('٢٥');
+      expect(posController.effectiveDiscount, 25);
+      expect(posController.finalTotal, 175);
+
+      final result = await posController.checkout();
+      expect(result, isNotNull);
+      expect(result!.invoice.subtotal, 200);
+      expect(result.invoice.discount, 25);
+      expect(result.invoice.total, 175);
+    },
+  );
+
+  testWidgets(
+    'Cash tendered calculator works optionally, shows change or shortage, hides on Credit, and resets after checkout',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = InMemoryProductLocalSource();
+      final oil = ProductModel(
+        localId: 'server_cash_1',
+        serverId: 301,
+        name: 'زيت ذرة',
+        price: 340,
+        stockQuantity: 10,
+        minStockAlert: 2,
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      await productLocal.upsertProduct(oil);
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      final posController = Get.put<PosController>(
+        PosController(
+          invoiceRepository: InvoiceRepository(
+            dioClient: dioClient,
+            localSource: InMemoryInvoiceLocalSource(),
+          ),
+          productLocalSource: productLocal,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(wrapTestApp(home: const PosView()));
+      await tester.pumpAndSettle();
+
+      posController.addToCart(oil);
+      await tester.pumpAndSettle();
+
+      // Visible in Cash mode
+      final cashField = find.byKey(const Key('cash_tendered_field'));
+      expect(cashField, findsOneWidget);
+
+      // Amount >= total (500 vs 340) -> Change due 160
+      await tester.enterText(cashField, '500');
+      await tester.pumpAndSettle();
+      expect(posController.isTenderedSufficient, isTrue);
+      expect(posController.cashChangeDue, 160);
+      expect(find.text('الباقي للعميل: 160 ر.ي'), findsOneWidget);
+
+      // Amount < total with Arabic digits (٣٠٠ = 300 vs 340) -> Shortage 40
+      await tester.enterText(cashField, '٣٠٠');
+      await tester.pumpAndSettle();
+      expect(posController.isTenderedShort, isTrue);
+      expect(posController.cashShortageDue, 40);
+      expect(find.text('المبلغ المستلم أقل من الإجمالي بـ 40 ر.ي'), findsOneWidget);
+
+      // Switch to Credit -> cash tendered field disappears completely
+      posController.setPaymentMethod('Credit');
+      await tester.pumpAndSettle();
+      expect(cashField, findsNothing);
+
+      // Switch back to Cash with empty field -> optional checkout succeeds cleanly
+      posController.setPaymentMethod('Cash');
+      await tester.pumpAndSettle();
+      expect(posController.hasTenderedInput, isFalse);
+
+      final checkoutResult = await posController.checkout();
+      await tester.pumpAndSettle();
+      expect(checkoutResult, isNotNull);
+      expect(checkoutResult!.invoice.total, 340);
+      expect(posController.tenderedAmount.value, isNull);
+    },
+  );
+
+  testWidgets(
+    'Hold/Park cart parks active cart, safely swaps on restore when current cart is non-empty, and deletes held carts cleanly',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = InMemoryProductLocalSource();
+      final itemA = ProductModel(
+        localId: 'server_hold_a',
+        serverId: 401,
+        name: 'عسل سدر',
+        price: 100,
+        stockQuantity: 10,
+        minStockAlert: 2,
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      final itemB = ProductModel(
+        localId: 'server_hold_b',
+        serverId: 402,
+        name: 'حليب مجفف',
+        price: 50,
+        stockQuantity: 10,
+        minStockAlert: 2,
+        syncStatus: SyncStatus.synced,
+        updatedAt: DateTime.now(),
+      );
+      await productLocal.upsertAll([itemA, itemB]);
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      final posController = Get.put<PosController>(
+        PosController(
+          invoiceRepository: InvoiceRepository(
+            dioClient: dioClient,
+            localSource: InMemoryInvoiceLocalSource(),
+          ),
+          productLocalSource: productLocal,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      await tester.pumpWidget(wrapTestApp(home: const PosView()));
+      await tester.pumpAndSettle();
+
+      // 1) Add 2x itemA (200) and hold the cart
+      posController.addToCart(itemA);
+      posController.incrementQuantity(itemA.localId);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('pos_hold_cart_btn')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(posController.cartItems, isEmpty);
+      expect(posController.heldCarts.length, 1);
+      expect(find.byKey(const Key('pos_held_carts_btn')), findsOneWidget);
+
+      // 2) Add 1x itemB (50) into current cart, then restore held cart A -> safe swap!
+      posController.addToCart(itemB);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('pos_held_carts_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('الفواتير المعلقة'), findsOneWidget);
+
+      await tester.tap(find.text('استرجاع'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      // Active cart now has 2x itemA (200), and itemB (50) was safely parked in heldCarts!
+      expect(posController.cartItems.length, 1);
+      expect(posController.cartItems.first.product.name, 'عسل سدر');
+      expect(posController.cartItems.first.quantity, 2);
+      expect(posController.heldCarts.length, 1);
+      expect(posController.heldCarts.first.items.first.product.name, 'حليب مجفف');
+
+      // 3) Delete remaining held cart from bottom sheet
+      await tester.tap(find.byKey(const Key('pos_held_carts_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حذف'));
+      await tester.pumpAndSettle();
+      expect(posController.heldCarts, isEmpty);
+      expect(find.text('لا توجد فواتير معلقة حالياً.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'BarcodeScannerView continuous scan mode adds multiple consecutive barcodes without closing and returns on Done',
+    (WidgetTester tester) async {
+      final storage = InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final productLocal = InMemoryProductLocalSource();
+      await productLocal.upsertAll([
+        ProductModel(
+          localId: 'server_scan_1',
+          serverId: 501,
+          name: 'شاي عدني',
+          price: 30,
+          stockQuantity: 10,
+          minStockAlert: 2,
+          barcode: '111000',
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime.now(),
+        ),
+        ProductModel(
+          localId: 'server_scan_2',
+          serverId: 502,
+          name: 'بسكويت مالح',
+          price: 15,
+          stockQuantity: 10,
+          minStockAlert: 2,
+          barcode: '222000',
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime.now(),
+        ),
+      ]);
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: productLocal,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      final posController = Get.put<PosController>(
+        PosController(
+          invoiceRepository: InvoiceRepository(
+            dioClient: dioClient,
+            localSource: InMemoryInvoiceLocalSource(),
+          ),
+          productLocalSource: productLocal,
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+
+      final barcodeStream = StreamController<String>();
+      addTearDown(barcodeStream.close);
+
+      await tester.pumpWidget(
+        wrapTestApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => BarcodeScannerView(
+                          enableContinuousMode: true,
+                          initialContinuousMode: true,
+                          initialCartCount: posController.totalItemsCount,
+                          onContinuousScan: posController.scanBarcodeContinuous,
+                          debugBarcodeStream: barcodeStream.stream,
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('OPEN_SCANNER'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('OPEN_SCANNER'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BarcodeScannerView), findsOneWidget);
+
+      // Scan first barcode -> stays open, adds product 1
+      barcodeStream.add('111000');
+      await tester.pumpAndSettle();
+      expect(find.byType(BarcodeScannerView), findsOneWidget);
+      expect(posController.totalItemsCount, 1);
+      expect(find.textContaining('شاي عدني'), findsOneWidget);
+      expect(find.text('السلة: 1'), findsOneWidget);
+
+      // Immediate duplicate of same barcode within 900ms is debounced
+      barcodeStream.add('111000');
+      await tester.pumpAndSettle();
+      expect(posController.totalItemsCount, 1);
+
+      // Scan second distinct barcode -> stays open, adds product 2
+      barcodeStream.add('222000');
+      await tester.pumpAndSettle();
+      expect(find.byType(BarcodeScannerView), findsOneWidget);
+      expect(posController.totalItemsCount, 2);
+      expect(find.textContaining('بسكويت مالح'), findsOneWidget);
+      expect(find.text('السلة: 2'), findsOneWidget);
+
+      // Tap Done button -> returns cleanly to host screen
+      await tester.tap(find.byKey(const Key('continuous_scan_done_btn')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(BarcodeScannerView), findsNothing);
+      expect(find.text('OPEN_SCANNER'), findsOneWidget);
+      expect(posController.cartItems.length, 2);
     },
   );
 }

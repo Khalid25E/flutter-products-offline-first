@@ -17,6 +17,7 @@ import 'core/widgets/global_connection_banner.dart';
 import 'features/categories/data/datasources/category_local_source.dart';
 import 'features/categories/data/datasources/drift_category_local_source.dart';
 import 'features/categories/data/datasources/hive_category_local_source.dart';
+import 'features/customers/data/repositories/customer_repository.dart';
 import 'features/dashboard/data/repositories/dashboard_repository.dart';
 import 'features/expenses/data/repositories/expense_repository.dart';
 import 'features/invoices/data/datasources/drift_invoice_local_source.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
   await GetStorage.init();
   await AppSettingsService.initStorage();
   await DashboardRepository.initStorage();
+  await CustomerRepository.initStorage();
   await PurchaseRepository.initStorage();
   await ExpenseRepository.initStorage();
   await NotificationService.initStorage();

@@ -1,12 +1,77 @@
+import 'package:get_storage/get_storage.dart';
+
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_error_handler.dart';
 import '../../../../core/network/dio_client.dart';
 import '../models/customer_model.dart';
 
 class CustomerRepository {
-  CustomerRepository({required this._dioClient});
+  CustomerRepository({
+    required this._dioClient,
+    bool useMemoryStore = false,
+  }) : _useMemoryStore = useMemoryStore,
+       _box = useMemoryStore ? null : GetStorage(boxName);
+
+  static const String boxName = 'customers_cache_box';
+  static const String _cachedCustomersKey = 'cached_customers';
+
+  static Future<void> initStorage() async {
+    await GetStorage.init(boxName);
+  }
+
+  static Future<void> clearStorageStatic() async {
+    try {
+      await GetStorage(boxName).erase();
+    } catch (_) {
+      // Box may not be initialized in headless tests.
+    }
+  }
 
   final DioClient _dioClient;
+  final bool _useMemoryStore;
+  final GetStorage? _box;
+  List<CustomerModel> _memoryCache = <CustomerModel>[];
+
+  List<CustomerModel> getCachedCustomers() {
+    if (_useMemoryStore) {
+      return List<CustomerModel>.from(_memoryCache);
+    }
+    try {
+      final raw = _box?.read<List<dynamic>>(_cachedCustomersKey);
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map>()
+          .map((e) => CustomerModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveCachedCustomers(List<CustomerModel> customers) async {
+    if (_useMemoryStore) {
+      _memoryCache = List<CustomerModel>.from(customers);
+      return;
+    }
+    try {
+      await _box?.write(
+        _cachedCustomersKey,
+        customers.map((c) => c.toJson()).toList(),
+      );
+    } catch (_) {
+      // Ignore storage write errors in test environments without initialized storage.
+    }
+  }
+
+  Future<void> clearCache() async {
+    _memoryCache = <CustomerModel>[];
+    if (_useMemoryStore) return;
+    try {
+      await _box?.erase();
+    } catch (_) {
+      // Ignore if box is not initialized.
+    }
+  }
 
   Future<List<CustomerModel>> getCustomers({
     String? search,
@@ -27,12 +92,16 @@ class CustomerRepository {
       );
       final data = response.data;
       if (data is List) {
-        return data
+        final list = data
             .whereType<Map>()
             .map(
               (e) => CustomerModel.fromJson(Map<String, dynamic>.from(e)),
             )
             .toList();
+        if ((search == null || search.trim().isEmpty) && !onlyWithDebt) {
+          await saveCachedCustomers(list);
+        }
+        return list;
       }
       return [];
     } catch (error) {
@@ -77,7 +146,12 @@ class CustomerRepository {
       );
       final data = response.data;
       if (data is Map) {
-        return CustomerModel.fromJson(Map<String, dynamic>.from(data));
+        final created = CustomerModel.fromJson(Map<String, dynamic>.from(data));
+        final cached = getCachedCustomers();
+        cached.removeWhere((c) => c.id == created.id);
+        cached.insert(0, created);
+        await saveCachedCustomers(cached);
+        return created;
       }
       return null;
     } catch (error) {
@@ -106,7 +180,16 @@ class CustomerRepository {
       );
       final data = response.data;
       if (data is Map) {
-        return CustomerModel.fromJson(Map<String, dynamic>.from(data));
+        final updated = CustomerModel.fromJson(Map<String, dynamic>.from(data));
+        final cached = getCachedCustomers();
+        final idx = cached.indexWhere((c) => c.id == updated.id);
+        if (idx != -1) {
+          cached[idx] = updated;
+        } else {
+          cached.insert(0, updated);
+        }
+        await saveCachedCustomers(cached);
+        return updated;
       }
       return null;
     } catch (error) {
@@ -117,6 +200,9 @@ class CustomerRepository {
   Future<void> deleteCustomer(int id) async {
     try {
       await _dioClient.dio.delete(ApiConfig.customerByIdEndpoint(id));
+      final cached = getCachedCustomers();
+      cached.removeWhere((c) => c.id == id);
+      await saveCachedCustomers(cached);
     } catch (error) {
       throw ApiErrorHandler.handle(error);
     }

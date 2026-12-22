@@ -7,6 +7,7 @@ import '../../../../core/network/network_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/storage/token_storage_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/barcode_scanner_view.dart';
 import '../../../customers/data/models/customer_model.dart';
 import '../../../customers/data/repositories/customer_repository.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
@@ -47,11 +48,51 @@ class PosCartItem {
             ? product.effectiveBaseUnitName
             : 'unit_base_default'.tr);
 
-  PosCartItem copyWith({int? quantity}) => PosCartItem(
-    product: product,
+  PosCartItem copyWith({ProductModel? product, int? quantity}) => PosCartItem(
+    product: product ?? this.product,
     quantity: quantity ?? this.quantity,
     useSecondaryUnit: useSecondaryUnit,
   );
+}
+
+class HeldCartModel {
+  const HeldCartModel({
+    required this.id,
+    required this.items,
+    required this.discountAmount,
+    this.selectedDiscountPercent,
+    required this.paymentMethod,
+    this.selectedCustomer,
+    required this.customerName,
+    required this.heldAt,
+  });
+
+  final String id;
+  final List<PosCartItem> items;
+  final double discountAmount;
+  final int? selectedDiscountPercent;
+  final String paymentMethod;
+  final CustomerModel? selectedCustomer;
+  final String customerName;
+  final DateTime heldAt;
+
+  int get totalItemsCount =>
+      items.fold<int>(0, (sum, item) => sum + item.quantity);
+
+  double get subtotal =>
+      items.fold<double>(0.0, (sum, item) => sum + item.lineTotal);
+
+  double get effectiveDiscount {
+    if (selectedDiscountPercent != null) {
+      return double.parse(
+        (subtotal * selectedDiscountPercent! / 100.0).toStringAsFixed(2),
+      ).clamp(0.0, subtotal);
+    }
+    return discountAmount.clamp(0.0, subtotal);
+  }
+
+  double get total =>
+      (subtotal - effectiveDiscount).clamp(0.0, double.infinity);
 }
 
 class PosController extends GetxController {
@@ -70,14 +111,23 @@ class PosController extends GetxController {
   final CustomerRepository? _customerRepository;
 
   final cartItems = <PosCartItem>[].obs;
+  final heldCarts = <HeldCartModel>[].obs;
   final searchQuery = ''.obs;
   final paymentMethod = 'Cash'.obs;
   final discountAmount = 0.0.obs;
+  final selectedDiscountPercent = RxnInt();
+  final tenderedAmount = RxnDouble();
+  final cartResetVersion = 0.obs;
   final isCheckingOut = false.obs;
   final customers = <CustomerModel>[].obs;
   final isLoadingCustomers = false.obs;
   final isCreatingCustomer = false.obs;
   final selectedCustomer = Rxn<CustomerModel>();
+
+  Worker? _sessionWorker;
+  String? _lastBarcodeCode;
+  DateTime? _lastBarcodeAt;
+  static const Duration _barcodeDebounce = Duration(milliseconds: 900);
 
   bool get isOnline => _network.isOnline.value;
 
@@ -101,14 +151,107 @@ class PosController extends GetxController {
 
   double get effectiveDiscount {
     if (!canGiveDiscount) return 0.0;
+    final percent = selectedDiscountPercent.value;
+    if (percent != null) {
+      final calculated = double.parse(
+        (subtotal * percent / 100.0).toStringAsFixed(2),
+      );
+      return calculated.clamp(0.0, subtotal);
+    }
     return discountAmount.value.clamp(0.0, subtotal);
   }
 
   double get finalTotal =>
       (subtotal - effectiveDiscount).clamp(0.0, double.infinity);
 
+  bool get hasTenderedInput => tenderedAmount.value != null;
+
+  bool get isTenderedShort =>
+      hasTenderedInput && (tenderedAmount.value! + 0.001) < finalTotal;
+
+  bool get isTenderedSufficient => hasTenderedInput && !isTenderedShort;
+
+  double get cashChangeDue {
+    final received = tenderedAmount.value;
+    if (received == null || received < finalTotal) return 0.0;
+    return double.parse((received - finalTotal).toStringAsFixed(2));
+  }
+
+  double get cashShortageDue {
+    final received = tenderedAmount.value;
+    if (received == null || received >= finalTotal) return 0.0;
+    return double.parse((finalTotal - received).toStringAsFixed(2));
+  }
+
+  List<double> suggestedCashDenominations() {
+    final total = finalTotal;
+    if (total <= 0) return const [];
+
+    const standardBills = <double>[
+      5,
+      10,
+      20,
+      50,
+      100,
+      200,
+      500,
+      1000,
+      2000,
+      5000,
+      10000,
+      20000,
+      50000,
+      100000,
+    ];
+    final candidates = <double>{};
+
+    double roundStep;
+    if (total < 50) {
+      roundStep = 10;
+    } else if (total < 200) {
+      roundStep = 50;
+    } else if (total < 1000) {
+      roundStep = 100;
+    } else if (total < 5000) {
+      roundStep = 500;
+    } else if (total < 20000) {
+      roundStep = 1000;
+    } else {
+      roundStep = 5000;
+    }
+
+    final nextRound = ((total / roundStep).ceil() * roundStep).toDouble();
+    if (nextRound > total) {
+      candidates.add(nextRound);
+    }
+    final secondRound = nextRound + roundStep;
+    if (secondRound > total) {
+      candidates.add(secondRound);
+    }
+
+    for (final bill in standardBills) {
+      if (bill > total) {
+        candidates.add(bill);
+      }
+    }
+
+    final sorted = candidates.toList()..sort();
+    return sorted.take(3).toList();
+  }
+
   int get totalItemsCount =>
       cartItems.fold<int>(0, (sum, item) => sum + item.quantity);
+
+  @override
+  void onInit() {
+    super.onInit();
+    _sessionWorker = ever(_tokenStorage.sessionVersion, (_) {
+      if (!_tokenStorage.hasValidSession) {
+        heldCarts.clear();
+        clearCart();
+      }
+    });
+  }
 
   List<ProductModel> get availableProducts {
     if (!Get.isRegistered<ProductController>()) return const [];
@@ -124,6 +267,8 @@ class PosController extends GetxController {
 
   @override
   void onClose() {
+    _sessionWorker?.dispose();
+    heldCarts.clear();
     searchController.dispose();
     discountController.dispose();
     customerNameController.dispose();
@@ -140,18 +285,76 @@ class PosController extends GetxController {
   }
 
   void updateDiscount(String raw) {
+    selectedDiscountPercent.value = null;
     const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
     var normalized = raw.trim().replaceAll(',', '.').replaceAll('٫', '.');
     for (var i = 0; i < arabicDigits.length; i++) {
       normalized = normalized.replaceAll(arabicDigits[i], i.toString());
     }
-    discountAmount.value = double.tryParse(normalized) ?? 0.0;
+    final parsed = double.tryParse(normalized) ?? 0.0;
+    if (parsed < 0) {
+      discountAmount.value = 0.0;
+      return;
+    }
+    if (subtotal > 0 && parsed > subtotal) {
+      discountAmount.value = subtotal;
+      _showError('discount_exceeds_subtotal_error'.tr);
+      return;
+    }
+    discountAmount.value = parsed;
+  }
+
+  void applyDiscountPercent(int percent) {
+    if (!canGiveDiscount || percent <= 0 || percent > 100) return;
+    if (selectedDiscountPercent.value == percent) {
+      clearDiscount();
+      return;
+    }
+    selectedDiscountPercent.value = percent;
+    final calculated = double.parse(
+      (subtotal * percent / 100.0).toStringAsFixed(2),
+    ).clamp(0.0, subtotal);
+    discountAmount.value = calculated;
+    discountController.text = calculated == calculated.roundToDouble()
+        ? calculated.toStringAsFixed(0)
+        : calculated.toStringAsFixed(2);
+  }
+
+  void clearDiscount() {
+    selectedDiscountPercent.value = null;
+    discountAmount.value = 0.0;
+    discountController.clear();
+  }
+
+  void updateTenderedAmount(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      tenderedAmount.value = null;
+      return;
+    }
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    var normalized = trimmed.replaceAll(',', '.').replaceAll('٫', '.');
+    for (var i = 0; i < arabicDigits.length; i++) {
+      normalized = normalized.replaceAll(arabicDigits[i], i.toString());
+    }
+    final parsed = double.tryParse(normalized);
+    if (parsed == null || parsed < 0) {
+      tenderedAmount.value = null;
+      return;
+    }
+    tenderedAmount.value = parsed;
+  }
+
+  void setTenderedAmountValue(double? value) {
+    tenderedAmount.value = value;
   }
 
   void setPaymentMethod(String method) {
     if (method == 'Credit' && !canSellOnCredit) return;
     paymentMethod.value = method;
     if (method == 'Credit') {
+      tenderedAmount.value = null;
+      cartResetVersion.value++;
       loadCustomersForPicker();
     } else {
       selectedCustomer.value = null;
@@ -160,7 +363,14 @@ class PosController extends GetxController {
 
   Future<void> loadCustomersForPicker() async {
     final repo = _customerRepository;
-    if (repo == null || !_network.isOnline.value || isLoadingCustomers.value) {
+    if (repo == null) return;
+
+    final cached = repo.getCachedCustomers();
+    if (cached.isNotEmpty) {
+      customers.assignAll(cached);
+    }
+
+    if (!_network.isOnline.value || isLoadingCustomers.value) {
       return;
     }
     isLoadingCustomers.value = true;
@@ -168,7 +378,7 @@ class PosController extends GetxController {
       final list = await repo.getCustomers();
       customers.assignAll(list);
     } catch (_) {
-      // Silently allow free-text customer entry if ledger cannot be fetched.
+      // Keep cached customers or free-text customer entry if ledger cannot be fetched.
     } finally {
       isLoadingCustomers.value = false;
     }
@@ -290,6 +500,37 @@ class PosController extends GetxController {
     return true;
   }
 
+  int maxSelectableQuantityFor(PosCartItem item) {
+    final otherBaseUsed =
+        baseUnitsInCartFor(item.product.localId) - item.effectiveBaseQuantity;
+    final availableBase = (item.product.stockQuantity - otherBaseUsed).clamp(
+      0,
+      item.product.stockQuantity,
+    );
+    return availableBase ~/ item.unitFactor;
+  }
+
+  bool setQuantity(String keyOrLocalId, int newQuantity) {
+    final index = _findCartIndex(keyOrLocalId);
+    if (index == -1) return false;
+    final current = cartItems[index];
+    if (newQuantity <= 0) {
+      cartItems.removeAt(index);
+      return true;
+    }
+    final maxAllowed = maxSelectableQuantityFor(current);
+    if (newQuantity > maxAllowed) {
+      _showError(
+        'max_stock_reached_error'.trParams({
+          'qty': '${current.product.stockQuantity}',
+        }),
+      );
+      return false;
+    }
+    cartItems[index] = current.copyWith(quantity: newQuantity);
+    return true;
+  }
+
   void decrementQuantity(String keyOrLocalId) {
     final index = _findCartIndex(keyOrLocalId);
     if (index == -1) return;
@@ -310,11 +551,179 @@ class PosController extends GetxController {
 
   void clearCart() {
     cartItems.clear();
+    selectedDiscountPercent.value = null;
     discountAmount.value = 0.0;
     discountController.clear();
+    tenderedAmount.value = null;
     customerNameController.clear();
     selectedCustomer.value = null;
     paymentMethod.value = 'Cash';
+    cartResetVersion.value++;
+  }
+
+  bool holdCurrentCart({bool silent = false}) {
+    if (cartItems.isEmpty) return false;
+    final held = HeldCartModel(
+      id: 'held_${DateTime.now().microsecondsSinceEpoch}',
+      items: cartItems.map((item) => item.copyWith()).toList(),
+      discountAmount: discountAmount.value,
+      selectedDiscountPercent: selectedDiscountPercent.value,
+      paymentMethod: paymentMethod.value,
+      selectedCustomer: selectedCustomer.value,
+      customerName: customerNameController.text.trim(),
+      heldAt: DateTime.now(),
+    );
+    heldCarts.insert(0, held);
+    clearCart();
+    if (!silent) {
+      _showInfo('cart_held_success'.tr);
+    }
+    return true;
+  }
+
+  Future<bool> restoreHeldCart(String heldId) async {
+    final idx = heldCarts.indexWhere((c) => c.id == heldId);
+    if (idx == -1) return false;
+    final target = heldCarts.removeAt(idx);
+
+    // Safe swap: if current cart has items, park it automatically instead of discarding.
+    if (cartItems.isNotEmpty) {
+      holdCurrentCart(silent: true);
+    } else {
+      clearCart();
+    }
+
+    var stockAdjusted = false;
+    final usedBaseByProduct = <String, int>{};
+    final restoredItems = <PosCartItem>[];
+
+    for (final item in target.items) {
+      final latest =
+          await _productLocalSource.getByLocalId(item.product.localId) ??
+          item.product;
+      final alreadyUsed = usedBaseByProduct[latest.localId] ?? 0;
+      final remainingBase = (latest.stockQuantity - alreadyUsed).clamp(
+        0,
+        latest.stockQuantity,
+      );
+      final maxQtyForLine = remainingBase ~/ item.unitFactor;
+
+      if (maxQtyForLine <= 0) {
+        stockAdjusted = true;
+        continue;
+      }
+
+      final clampedQty = item.quantity > maxQtyForLine
+          ? maxQtyForLine
+          : item.quantity;
+      if (clampedQty != item.quantity) {
+        stockAdjusted = true;
+      }
+
+      final restoredLine = PosCartItem(
+        product: latest,
+        quantity: clampedQty,
+        useSecondaryUnit: item.isSecondary,
+      );
+      usedBaseByProduct[latest.localId] =
+          alreadyUsed + restoredLine.effectiveBaseQuantity;
+      restoredItems.add(restoredLine);
+    }
+
+    cartItems.assignAll(restoredItems);
+    paymentMethod.value =
+        (target.paymentMethod == 'Credit' && canSellOnCredit)
+        ? 'Credit'
+        : 'Cash';
+    selectedCustomer.value = target.selectedCustomer;
+    customerNameController.text = target.customerName;
+
+    if (canGiveDiscount) {
+      selectedDiscountPercent.value = target.selectedDiscountPercent;
+      final clampedDiscount = target.discountAmount.clamp(0.0, subtotal);
+      discountAmount.value = clampedDiscount;
+      if (clampedDiscount > 0) {
+        discountController.text =
+            clampedDiscount == clampedDiscount.roundToDouble()
+            ? clampedDiscount.toStringAsFixed(0)
+            : clampedDiscount.toStringAsFixed(2);
+      }
+    }
+    cartResetVersion.value++;
+
+    if (stockAdjusted) {
+      _showInfo('held_cart_stock_adjusted'.tr);
+    } else {
+      _showInfo('held_cart_restored_success'.tr);
+    }
+    return true;
+  }
+
+  void deleteHeldCart(String heldId) {
+    heldCarts.removeWhere((c) => c.id == heldId);
+  }
+
+  ContinuousScanResult scanBarcodeContinuous(String barcode) {
+    final cleaned = barcode.trim().toLowerCase();
+    if (cleaned.isEmpty || !Get.isRegistered<ProductController>()) {
+      return ContinuousScanResult(
+        added: false,
+        message: 'barcode_product_not_found'.tr,
+        cartCount: totalItemsCount,
+      );
+    }
+
+    final products = Get.find<ProductController>().products;
+    ProductModel? matched;
+    for (final product in products) {
+      if (product.barcode?.trim().toLowerCase() == cleaned) {
+        matched = product;
+        break;
+      }
+    }
+
+    if (matched == null) {
+      return ContinuousScanResult(
+        added: false,
+        message: 'barcode_product_not_found'.tr,
+        cartCount: totalItemsCount,
+      );
+    }
+
+    if (matched.stockQuantity <= 0) {
+      return ContinuousScanResult(
+        added: false,
+        message: 'out_of_stock_error'.tr,
+        cartCount: totalItemsCount,
+      );
+    }
+
+    final alreadyInCart = baseUnitsInCartFor(matched.localId);
+    if (alreadyInCart + 1 > matched.stockQuantity) {
+      return ContinuousScanResult(
+        added: false,
+        message: 'max_stock_reached_error'.trParams({
+          'qty': '${matched.stockQuantity}',
+        }),
+        cartCount: totalItemsCount,
+      );
+    }
+
+    final targetKey = '${matched.localId}_base';
+    final index = cartItems.indexWhere((item) => item.cartKey == targetKey);
+    if (index != -1) {
+      cartItems[index] = cartItems[index].copyWith(
+        quantity: cartItems[index].quantity + 1,
+      );
+    } else {
+      cartItems.add(PosCartItem(product: matched, quantity: 1));
+    }
+
+    return ContinuousScanResult(
+      added: true,
+      message: matched.name,
+      cartCount: totalItemsCount,
+    );
   }
 
   bool addByBarcode(String barcode) {
@@ -322,10 +731,23 @@ class PosController extends GetxController {
     if (cleaned.isEmpty || !Get.isRegistered<ProductController>()) {
       return false;
     }
+    final now = DateTime.now();
+    if (_lastBarcodeCode == cleaned &&
+        _lastBarcodeAt != null &&
+        now.difference(_lastBarcodeAt!) < _barcodeDebounce) {
+      return false;
+    }
     final products = Get.find<ProductController>().products;
     for (final product in products) {
       if (product.barcode?.trim().toLowerCase() == cleaned) {
-        return addToCart(product);
+        final added = addToCart(product);
+        if (added) {
+          _lastBarcodeCode = cleaned;
+          _lastBarcodeAt = now;
+          HapticFeedback.mediumImpact();
+          SystemSound.play(SystemSoundType.click);
+        }
+        return added;
       }
     }
     _showError('barcode_product_not_found'.tr);
@@ -450,6 +872,19 @@ class PosController extends GetxController {
       margin: const EdgeInsets.all(16),
       backgroundColor: AppTheme.errorColor,
       colorText: Colors.white,
+    );
+  }
+
+  void _showInfo(String message) {
+    if (Get.testMode && Get.overlayContext == null) return;
+    Get.snackbar(
+      'success_title'.tr,
+      message,
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(16),
+      backgroundColor: AppTheme.primaryColor,
+      colorText: Colors.white,
+      duration: const Duration(seconds: 2),
     );
   }
 }

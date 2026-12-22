@@ -10,6 +10,7 @@ import '../../../../core/storage/token_storage_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../categories/data/repositories/category_repository.dart';
+import '../../../customers/data/repositories/customer_repository.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
 import '../../../expenses/data/repositories/expense_repository.dart';
 import '../../../invoices/data/repositories/invoice_repository.dart';
@@ -111,6 +112,11 @@ class MainShellController extends GetxController with WidgetsBindingObserver {
     if (Get.isRegistered<DashboardRepository>()) {
       await Get.find<DashboardRepository>().clearCache();
     }
+    if (Get.isRegistered<CustomerRepository>()) {
+      await Get.find<CustomerRepository>().clearCache();
+    } else {
+      await CustomerRepository.clearStorageStatic();
+    }
     if (Get.isRegistered<NotificationService>()) {
       await Get.find<NotificationService>().clearAll();
     }
@@ -177,6 +183,11 @@ class MainShellController extends GetxController with WidgetsBindingObserver {
     }
     if (Get.isRegistered<DashboardRepository>()) {
       await Get.find<DashboardRepository>().clearCache();
+    }
+    if (Get.isRegistered<CustomerRepository>()) {
+      await Get.find<CustomerRepository>().clearCache();
+    } else {
+      await CustomerRepository.clearStorageStatic();
     }
     if (Get.isRegistered<NotificationService>()) {
       await Get.find<NotificationService>().clearAll();

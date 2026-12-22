@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:get/get.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../features/invoices/data/models/invoice_model.dart';
 import 'pdf_font_helper.dart';
@@ -50,6 +52,7 @@ class InvoicePdfService {
     required InvoiceModel invoice,
     required String storeName,
     required String currency,
+    bool compact80mm = false,
   }) async {
     final fonts = await PdfFontHelper.loadCairoFonts();
     final regularFont = fonts.regular;
@@ -60,16 +63,18 @@ class InvoicePdfService {
         ? pw.TextDirection.rtl
         : pw.TextDirection.ltr;
 
+    final fontSize = compact80mm ? 8.5 : 10.5;
+    final titleSize = compact80mm ? 13.5 : 20.0;
     final baseStyle = pw.TextStyle(
       font: regularFont,
       fontBold: boldFont,
-      fontSize: 10.5,
+      fontSize: fontSize,
     );
     final boldStyle = pw.TextStyle(
       font: boldFont,
       fontBold: boldFont,
       fontWeight: pw.FontWeight.bold,
-      fontSize: 10.5,
+      fontSize: fontSize,
     );
 
     final pdf = pw.Document(
@@ -90,33 +95,46 @@ class InvoicePdfService {
       'line_total_label'.tr,
     ];
 
+    final format = compact80mm
+        ? const PdfPageFormat(
+            80 * PdfPageFormat.mm,
+            double.infinity,
+            marginAll: 5 * PdfPageFormat.mm,
+          )
+        : PdfPageFormat.a5;
+
     pdf.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.a5,
+        pageFormat: format,
         textDirection: pageDirection,
-        margin: const pw.EdgeInsets.all(20),
+        margin: compact80mm
+            ? const pw.EdgeInsets.all(5 * PdfPageFormat.mm)
+            : const pw.EdgeInsets.all(20),
         build: (context) {
           return pw.Column(
+            mainAxisSize: pw.MainAxisSize.min,
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
               pw.Center(
                 child: _smartText(
                   storeName,
-                  style: boldStyle.copyWith(fontSize: 20),
+                  style: boldStyle.copyWith(fontSize: titleSize),
                   textAlign: pw.TextAlign.center,
                 ),
               ),
-              pw.SizedBox(height: 4),
+              pw.SizedBox(height: compact80mm ? 2 : 4),
               pw.Center(
                 child: _smartText(
                   '${'invoice_label'.tr} ${invoice.displayNumber}',
-                  style: baseStyle.copyWith(fontSize: 12),
+                  style: baseStyle.copyWith(
+                    fontSize: compact80mm ? 9.5 : 12,
+                  ),
                   textAlign: pw.TextAlign.center,
                 ),
               ),
-              pw.SizedBox(height: 10),
+              pw.SizedBox(height: compact80mm ? 6 : 10),
               pw.Divider(),
-              pw.SizedBox(height: 6),
+              pw.SizedBox(height: compact80mm ? 4 : 6),
               _pdfMetaRow(
                 'date_label'.tr,
                 _fmtDate(invoice.createdAt),
@@ -151,7 +169,7 @@ class InvoicePdfService {
                 baseStyle: baseStyle,
                 boldStyle: boldStyle,
               ),
-              pw.SizedBox(height: 12),
+              pw.SizedBox(height: compact80mm ? 8 : 12),
               pw.Table(
                 border: pw.TableBorder.all(
                   color: PdfColors.grey300,
@@ -171,13 +189,13 @@ class InvoicePdfService {
                     children: headers
                         .map(
                           (header) => pw.Padding(
-                            padding: const pw.EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 6,
+                            padding: pw.EdgeInsets.symmetric(
+                              horizontal: compact80mm ? 3 : 6,
+                              vertical: compact80mm ? 4 : 6,
                             ),
                             child: _smartText(
                               header,
-                              style: boldStyle.copyWith(fontSize: 10.5),
+                              style: boldStyle.copyWith(fontSize: fontSize),
                               textAlign: isArabicLocale
                                   ? pw.TextAlign.right
                                   : pw.TextAlign.left,
@@ -197,13 +215,15 @@ class InvoicePdfService {
                       children: cells
                           .map(
                             (cellText) => pw.Padding(
-                              padding: const pw.EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 5,
+                              padding: pw.EdgeInsets.symmetric(
+                                horizontal: compact80mm ? 3 : 6,
+                                vertical: compact80mm ? 3.5 : 5,
                               ),
                               child: _smartText(
                                 cellText,
-                                style: baseStyle.copyWith(fontSize: 10),
+                                style: baseStyle.copyWith(
+                                  fontSize: compact80mm ? 8 : 10,
+                                ),
                                 textAlign: _containsArabic(cellText)
                                     ? pw.TextAlign.right
                                     : (isArabicLocale
@@ -217,7 +237,7 @@ class InvoicePdfService {
                   }),
                 ],
               ),
-              pw.SizedBox(height: 14),
+              pw.SizedBox(height: compact80mm ? 8 : 14),
               pw.Divider(),
               _pdfMetaRow(
                 'subtotal_label'.tr,
@@ -238,20 +258,24 @@ class InvoicePdfService {
                 children: [
                   _smartText(
                     'final_total_label'.tr,
-                    style: boldStyle.copyWith(fontSize: 14),
+                    style: boldStyle.copyWith(
+                      fontSize: compact80mm ? 11 : 14,
+                    ),
                   ),
                   _smartText(
                     '${_fmt(invoice.total)} $currency',
-                    style: boldStyle.copyWith(fontSize: 15),
+                    style: boldStyle.copyWith(
+                      fontSize: compact80mm ? 11.5 : 15,
+                    ),
                   ),
                 ],
               ),
-              pw.SizedBox(height: 18),
+              pw.SizedBox(height: compact80mm ? 10 : 18),
               pw.Center(
                 child: _smartText(
                   'receipt_thank_you'.tr,
                   style: baseStyle.copyWith(
-                    fontSize: 11,
+                    fontSize: compact80mm ? 8.5 : 11,
                     color: PdfColors.grey700,
                   ),
                   textAlign: pw.TextAlign.center,
@@ -296,10 +320,21 @@ class InvoicePdfService {
       invoice: invoice,
       storeName: storeName,
       currency: currency,
+      compact80mm: true,
     );
-    await Printing.sharePdf(
-      bytes: bytes,
-      filename: 'invoice_${invoice.clientInvoiceId}.pdf',
+    final dir = await getTemporaryDirectory();
+    final safeId = invoice.clientInvoiceId.replaceAll(
+      RegExp(r'[^a-zA-Z0-9_-]'),
+      '_',
+    );
+    final file = File('${dir.path}${Platform.pathSeparator}receipt_$safeId.pdf');
+    await file.writeAsBytes(bytes, flush: true);
+
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: 'application/pdf')],
+        subject: '${'receipt_title'.tr} ${invoice.displayNumber} - $storeName',
+      ),
     );
   }
 }

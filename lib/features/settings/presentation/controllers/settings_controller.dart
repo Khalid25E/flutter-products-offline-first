@@ -9,6 +9,7 @@ import '../../../../core/storage/token_storage_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../categories/data/repositories/category_repository.dart';
 import '../../../categories/presentation/controllers/category_controller.dart';
+import '../../../customers/data/repositories/customer_repository.dart';
 import '../../../dashboard/data/repositories/dashboard_repository.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../../../expenses/data/repositories/expense_repository.dart';
@@ -158,6 +159,11 @@ class SettingsController extends GetxController {
     }
     if (Get.isRegistered<DashboardRepository>()) {
       await Get.find<DashboardRepository>().clearCache();
+    }
+    if (Get.isRegistered<CustomerRepository>()) {
+      await Get.find<CustomerRepository>().clearCache();
+    } else {
+      await CustomerRepository.clearStorageStatic();
     }
     if (Get.isRegistered<PurchaseRepository>()) {
       await Get.find<PurchaseRepository>().clearLocalData();

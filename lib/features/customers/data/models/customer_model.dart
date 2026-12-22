@@ -63,6 +63,19 @@ class CustomerModel {
       ),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'phone': phone,
+    'notes': notes,
+    'createdAt': createdAt.toIso8601String(),
+    'totalCredit': totalCredit,
+    'totalPaid': totalPaid,
+    'remainingDebt': remainingDebt,
+    'unpaidInvoicesCount': unpaidInvoicesCount,
+    'lastTransactionAt': lastTransactionAt?.toIso8601String(),
+  };
 }
 
 class CustomerPaymentModel {

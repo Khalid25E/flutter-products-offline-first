@@ -480,8 +480,8 @@ class InvoicesView extends GetView<InvoiceController> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 48),
                 ),
-                icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: Text('share_invoice_pdf'.tr),
+                icon: const Icon(Icons.share_rounded),
+                label: Text('share_receipt_button'.tr),
               ),
             ],
           ),
