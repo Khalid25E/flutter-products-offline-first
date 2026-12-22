@@ -403,6 +403,9 @@ class ProductController extends GetxController {
     await _tokenStorage.clearSession();
     products.clear();
     pendingCount.value = 0;
+    if (Get.isSnackbarOpen) {
+      Get.closeAllSnackbars();
+    }
     Get.offAllNamed(AppRoutes.login);
   }
 

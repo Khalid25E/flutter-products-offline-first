@@ -44,18 +44,24 @@ class AuthInterceptor extends Interceptor {
       try {
         await _tokenStorage.clearSession();
         if (Get.currentRoute != AppRoutes.login) {
-          Get.offAllNamed(AppRoutes.login);
-          if (!Get.isSnackbarOpen) {
-            Get.snackbar(
-              'warning_title'.tr,
-              'err_session_expired'.tr,
-              snackPosition: SnackPosition.BOTTOM,
-              margin: const EdgeInsets.all(16),
-              backgroundColor: const Color(0xFF1A1F36),
-              colorText: Colors.white,
-              duration: const Duration(seconds: 3),
-            );
+          if (Get.isSnackbarOpen) {
+            Get.closeAllSnackbars();
           }
+          Get.offAllNamed(AppRoutes.login);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            Future<void>.delayed(const Duration(milliseconds: 150), () {
+              if (Get.overlayContext == null || Get.isSnackbarOpen) return;
+              Get.snackbar(
+                'warning_title'.tr,
+                'err_session_expired'.tr,
+                snackPosition: SnackPosition.BOTTOM,
+                margin: const EdgeInsets.all(16),
+                backgroundColor: const Color(0xFF1A1F36),
+                colorText: Colors.white,
+                duration: const Duration(seconds: 3),
+              );
+            });
+          });
         }
       } finally {
         _isHandlingUnauthorized = false;

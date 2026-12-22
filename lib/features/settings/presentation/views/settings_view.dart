@@ -342,15 +342,28 @@ class SettingsView extends GetView<SettingsController> {
 
             if (controller.isOwner) ...[
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => _openDeleteAccountDialog(context),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.error,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 50),
+              Obx(
+                () => FilledButton.icon(
+                  onPressed: controller.isSubmitting.value
+                      ? null
+                      : () => _openDeleteAccountDialog(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 50),
+                  ),
+                  icon: controller.isSubmitting.value
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.delete_forever_rounded),
+                  label: Text('delete_account_button'.tr),
                 ),
-                icon: const Icon(Icons.delete_forever_rounded),
-                label: Text('delete_account_button'.tr),
               ),
             ],
           ],
@@ -374,10 +387,13 @@ class SettingsView extends GetView<SettingsController> {
   }
 
   Future<void> _openDeleteAccountDialog(BuildContext context) async {
-    await showDialog<void>(
+    final confirmedPassword = await showDialog<String>(
       context: context,
-      builder: (_) => _DeleteAccountDialog(controller: controller),
+      builder: (_) => const _DeleteAccountDialog(),
     );
+    if (confirmedPassword != null && confirmedPassword.isNotEmpty) {
+      await controller.deleteAccount(password: confirmedPassword);
+    }
   }
 
   Future<void> _confirmLogout(BuildContext context) async {
@@ -589,9 +605,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
 }
 
 class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog({required this.controller});
-
-  final SettingsController controller;
+  const _DeleteAccountDialog();
 
   @override
   State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
@@ -607,14 +621,9 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final ok = await widget.controller.deleteAccount(
-      password: _passwordCtrl.text,
-    );
-    if (ok && mounted) {
-      Navigator.of(context).pop();
-    }
+    Navigator.of(context).pop(_passwordCtrl.text);
   }
 
   @override
@@ -663,16 +672,14 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text('cancel'.tr),
         ),
-        Obx(
-          () => FilledButton(
-            onPressed: widget.controller.isSubmitting.value ? null : _submit,
-            style: FilledButton.styleFrom(
-              backgroundColor: colorScheme.error,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(110, 42),
-            ),
-            child: Text('confirm_delete_account'.tr),
+        FilledButton(
+          onPressed: _submit,
+          style: FilledButton.styleFrom(
+            backgroundColor: colorScheme.error,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(110, 42),
           ),
+          child: Text('confirm_delete_account'.tr),
         ),
       ],
     );

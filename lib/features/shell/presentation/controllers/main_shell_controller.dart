@@ -116,17 +116,23 @@ class MainShellController extends GetxController with WidgetsBindingObserver {
     }
     // Never touches app_settings_box (theme & language remain preserved).
     await _tokenStorage.clearSession();
-    Get.offAllNamed(AppRoutes.login);
-    if (!(Get.testMode && Get.overlayContext == null)) {
-      Get.snackbar(
-        'warning_title'.tr,
-        message,
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
-        backgroundColor: AppTheme.errorColor,
-        colorText: Colors.white,
-      );
+    if (Get.isSnackbarOpen) {
+      Get.closeAllSnackbars();
     }
+    Get.offAllNamed(AppRoutes.login);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(milliseconds: 150), () {
+        if (Get.overlayContext == null) return;
+        Get.snackbar(
+          'warning_title'.tr,
+          message,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: AppTheme.errorColor,
+          colorText: Colors.white,
+        );
+      });
+    });
   }
 
   bool get isOwner => _tokenStorage.isOwner;
@@ -176,6 +182,9 @@ class MainShellController extends GetxController with WidgetsBindingObserver {
       await Get.find<NotificationService>().clearAll();
     }
     await _tokenStorage.clearSession();
+    if (Get.isSnackbarOpen) {
+      Get.closeAllSnackbars();
+    }
     Get.offAllNamed(AppRoutes.login);
   }
 }

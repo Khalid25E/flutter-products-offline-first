@@ -174,6 +174,9 @@ class SettingsController extends GetxController {
 
   Future<void> logout() async {
     await _clearAllStoreLocalDataKeepPreferences();
+    if (Get.isSnackbarOpen) {
+      Get.closeAllSnackbars();
+    }
     Get.offAllNamed(AppRoutes.login);
   }
 
@@ -183,8 +186,16 @@ class SettingsController extends GetxController {
     try {
       await _repository.deleteAccount(password: password);
       await _clearAllStoreLocalDataKeepPreferences();
+      if (Get.isSnackbarOpen) {
+        Get.closeAllSnackbars();
+      }
+      final successMessage = 'account_deleted_success'.tr;
       Get.offAllNamed(AppRoutes.login);
-      _showSuccess('account_deleted_success'.tr);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future<void>.delayed(const Duration(milliseconds: 150), () {
+          _showGlobalSuccess(successMessage);
+        });
+      });
       return true;
     } on ApiFailure catch (failure) {
       _showError(failure.message);
@@ -194,7 +205,20 @@ class SettingsController extends GetxController {
     }
   }
 
+  static void _showGlobalSuccess(String message) {
+    if (Get.overlayContext == null) return;
+    Get.snackbar(
+      'success_title'.tr,
+      message,
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(16),
+      backgroundColor: AppTheme.successColor,
+      colorText: Colors.white,
+    );
+  }
+
   void _showSuccess(String message) {
+    if (Get.testMode && Get.overlayContext == null) return;
     Get.snackbar(
       'success_title'.tr,
       message,
@@ -206,6 +230,7 @@ class SettingsController extends GetxController {
   }
 
   void _showError(String message) {
+    if (Get.testMode && Get.overlayContext == null) return;
     Get.snackbar(
       'warning_title'.tr,
       message,
