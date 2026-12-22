@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/widgets/currency_dropdown_field.dart';
+import '../../../settings/views/legal_view.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/country_code_picker_field.dart';
 
@@ -25,8 +27,11 @@ class _RegisterViewState extends State<RegisterView> {
 
   bool _isPasswordHidden = true;
   bool _isConfirmPasswordHidden = true;
+  bool _acceptedTerms = false;
   String _selectedCountryCode = '+967';
   late String _selectedCurrency;
+  late final TapGestureRecognizer _privacyTapRecognizer;
+  late final TapGestureRecognizer _termsTapRecognizer;
 
   AuthController get _controller => Get.find<AuthController>();
 
@@ -34,10 +39,16 @@ class _RegisterViewState extends State<RegisterView> {
   void initState() {
     super.initState();
     _selectedCurrency = _controller.selectedCurrency.value;
+    _privacyTapRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openLegal(initialTab: 0);
+    _termsTapRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openLegal(initialTab: 1);
   }
 
   @override
   void dispose() {
+    _privacyTapRecognizer.dispose();
+    _termsTapRecognizer.dispose();
     _fullNameController.dispose();
     _storeNameController.dispose();
     _emailController.dispose();
@@ -47,7 +58,16 @@ class _RegisterViewState extends State<RegisterView> {
     super.dispose();
   }
 
+  void _openLegal({required int initialTab}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LegalView(initialTab: initialTab),
+      ),
+    );
+  }
+
   Future<void> _submit() async {
+    if (!_acceptedTerms) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final ok = await _controller.register(
       fullName: _fullNameController.text.trim(),
@@ -268,10 +288,65 @@ class _RegisterViewState extends State<RegisterView> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 16),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Checkbox(
+                                  value: _acceptedTerms,
+                                  onChanged: (value) {
+                                    setState(
+                                      () => _acceptedTerms = value ?? false,
+                                    );
+                                  },
+                                ),
+                                Expanded(
+                                  child: RichText(
+                                    text: TextSpan(
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        height: 1.5,
+                                        color: colorScheme.onSurface,
+                                      ),
+                                      children: [
+                                        TextSpan(
+                                          text: 'agree_terms_prefix'.tr,
+                                        ),
+                                        TextSpan(
+                                          text: 'privacy_policy_link'.tr,
+                                          recognizer: _privacyTapRecognizer,
+                                          style: TextStyle(
+                                            color: colorScheme.primary,
+                                            fontWeight: FontWeight.w700,
+                                            decoration:
+                                                TextDecoration.underline,
+                                          ),
+                                        ),
+                                        TextSpan(
+                                          text: 'agree_terms_and'.tr,
+                                        ),
+                                        TextSpan(
+                                          text: 'terms_of_use_link'.tr,
+                                          recognizer: _termsTapRecognizer,
+                                          style: TextStyle(
+                                            color: colorScheme.primary,
+                                            fontWeight: FontWeight.w700,
+                                            decoration:
+                                                TextDecoration.underline,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
                             Obx(
                               () => FilledButton(
-                                onPressed: _controller.isLoading.value
+                                onPressed:
+                                    (_controller.isLoading.value ||
+                                        !_acceptedTerms)
                                     ? null
                                     : _submit,
                                 child: _controller.isLoading.value

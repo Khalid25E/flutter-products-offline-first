@@ -185,6 +185,17 @@ class InMemorySettingsService extends GetxService
   final RxString languageCode = 'ar'.obs;
 
   @override
+  final RxBool hasSeenOnboardingObs = false.obs;
+
+  @override
+  bool get hasSeenOnboarding => hasSeenOnboardingObs.value;
+
+  @override
+  Future<void> setHasSeenOnboarding(bool seen) async {
+    hasSeenOnboardingObs.value = seen;
+  }
+
+  @override
   ThemeMode get themeMode =>
       isDarkMode.value ? ThemeMode.dark : ThemeMode.light;
 
@@ -457,6 +468,26 @@ class FakeAuthRepository extends AuthRepository {
   });
 
   String? lastResendChannel;
+  int registerCallCount = 0;
+  String? lastRegisteredEmail;
+
+  @override
+  Future<OtpActionResponse> register({
+    required String email,
+    required String password,
+    String? fullName,
+    String? storeName,
+    String? currency,
+    String? countryCode,
+    String? phoneNumber,
+  }) async {
+    registerCallCount++;
+    lastRegisteredEmail = email;
+    return const OtpActionResponse(
+      devOtp: '123456',
+      deliveryChannel: 'sms',
+    );
+  }
 
   @override
   Future<OtpActionResponse> forgotPassword({required String email}) async {

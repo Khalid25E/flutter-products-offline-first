@@ -19,6 +19,8 @@ import '../../features/invoices/data/repositories/invoice_repository.dart';
 import '../../features/invoices/presentation/controllers/invoice_controller.dart';
 import '../../features/invoices/presentation/views/invoices_view.dart';
 import '../../features/notifications/presentation/views/notification_center_view.dart';
+import '../../features/onboarding/views/onboarding_view.dart';
+import '../../features/onboarding/views/splash_view.dart';
 import '../../features/printer/data/services/thermal_printer_service.dart';
 import '../../features/printer/presentation/controllers/thermal_printer_controller.dart';
 import '../../features/printer/presentation/views/thermal_printer_view.dart';
@@ -30,6 +32,7 @@ import '../../features/purchases/presentation/controllers/purchase_controller.da
 import '../../features/purchases/presentation/views/purchases_view.dart';
 import '../../features/reports/presentation/controllers/report_controller.dart';
 import '../../features/reports/presentation/views/reports_view.dart';
+import '../../features/settings/views/legal_view.dart';
 import '../../features/shifts/data/repositories/shift_repository.dart';
 import '../../features/shifts/presentation/controllers/shift_controller.dart';
 import '../../features/shifts/presentation/views/shifts_view.dart';
@@ -47,9 +50,21 @@ import 'app_routes.dart';
 class AppPages {
   AppPages._();
 
-  static const String initial = AppRoutes.main;
+  static const String initial = AppRoutes.splash;
 
   static final List<GetPage<dynamic>> routes = [
+    GetPage(
+      name: AppRoutes.splash,
+      page: () => const SplashView(),
+    ),
+    GetPage(
+      name: AppRoutes.onboarding,
+      page: () => const OnboardingView(),
+    ),
+    GetPage(
+      name: AppRoutes.legal,
+      page: () => const LegalView(),
+    ),
     GetPage(
       name: AppRoutes.login,
       page: () => const LoginView(),

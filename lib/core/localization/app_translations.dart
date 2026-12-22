@@ -665,6 +665,70 @@ class AppTranslations extends Translations {
         'تم إرسال محاولات كثيرة مؤقتاً. يرجى الانتظار قليلاً ثم المحاولة مجدداً.',
     'err_too_many_requests_wait':
         'يرجى الانتظار @seconds ثانية قبل إعادة المحاولة.',
+
+    // Splash & Onboarding
+    'onboarding_skip': 'تخطي',
+    'onboarding_next': 'التالي',
+    'onboarding_get_started': 'ابدأ الآن',
+    'onboarding_slide1_title': 'بيع أسرع.. حتى بدون إنترنت',
+    'onboarding_slide1_subtitle':
+        'امسح الباركود، أنشئ الفواتير، وأدر مخزونك وتواريخ الصلاحية بسهولة مع مزامنة تلقائية فور عودة الإنترنت.',
+    'onboarding_slide2_title': 'دفتر الديون والطباعة في جيبك',
+    'onboarding_slide2_subtitle':
+        'تابع مبيعات الآجل والسداد الجزئي، ذكّر عملاءك عبر واتساب بضغطة زر، واطبع إيصالاتك عبر الطابعة الحرارية بالبلوتوث.',
+    'onboarding_slide3_title': 'أرباحك ووردياتك تحت سيطرتك',
+    'onboarding_slide3_subtitle':
+        'راقب أرباحك ومصاريفك، صدّر تقارير PDF وExcel، وأدر ورديات الصندوق وصلاحيات الكاشيرات بدقة وأمان.',
+
+    // Legal (Privacy Policy & Terms of Use) & Support
+    'legal_title': 'الخصوصية وشروط الاستخدام',
+    'privacy_policy_tab': 'سياسة الخصوصية',
+    'terms_of_use_tab': 'شروط الاستخدام',
+    'agree_terms_prefix': 'أوافق على ',
+    'agree_terms_and': ' و',
+    'privacy_policy_link': 'سياسة الخصوصية',
+    'terms_of_use_link': 'شروط الاستخدام',
+    'about_support_section': 'حول التطبيق والدعم',
+    'legal_menu_title': 'سياسة الخصوصية وشروط الاستخدام',
+    'contact_support_title': 'تواصل مع الدعم الفني',
+    'support_email_subject': 'دعم فني - تطبيق كاشيرك',
+    'support_email_copied': 'تم نسخ بريد الدعم الفني: @email',
+    'contact_support_button': 'راسلنا عبر البريد الإلكتروني',
+
+    'privacy_s1_title': 'البيانات التي نجمعها لتشغيل متجرك',
+    'privacy_s1_body':
+        'يحفظ تطبيق كاشيرك البيانات التي تدخلها بنفسك لإدارة نشاطك التجاري: بيانات الحساب والمتجر، المنتجات والأقسام وتواريخ الصلاحية، فواتير المبيعات والمرتجعات، المشتريات والمصاريف، دفتر العملاء والديون وسجل الدفعات، الورديات، وصلاحيات الموظفين.',
+    'privacy_s2_title': 'الأذونات والغرض منها',
+    'privacy_s2_body':
+        '• الكاميرا: لمسح باركود المنتجات فقط دون حفظ أي صور أو مقاطع.\n• البلوتوث: للاتصال بالطابعات الحرارية (58 ملم / 80 ملم) لطباعة الإيصالات فقط.\n• الإشعارات: لتنبيهك بانخفاض المخزون وقرب انتهاء الصلاحية واكتمال المزامنة.\n• المشاركة: لتصدير التقارير (PDF وExcel) أو فتح محادثة واتساب بطلبك المباشر دون الوصول لجهات الاتصال في هاتفك.',
+    'privacy_s3_title': 'العمل بدون إنترنت والمزامنة السحابية',
+    'privacy_s3_body':
+        'يحفظ التطبيق نسخة آمنة من بيانات متجرك على جهازك لتتمكن من البيع وإدارة المخزون دون انقطاع عند ضعف أو انقطاع الإنترنت، ثم يزامن العمليات تلقائياً مع حساب متجرك فور توفر الاتصال.',
+    'privacy_s4_title': 'رموز التحقق والخصوصية الإعلانية',
+    'privacy_s4_body':
+        'تُستخدم رسائل التحقق (عبر الرسائل النصية أو البريد الإلكتروني) لحماية حسابك وتأكيد هويتك فقط. نحن لا نبيع بيانات متجرك أو عملائك ولا نشاركها مع أي جهات إعلانية أو تسويقية.',
+    'privacy_s5_title': 'حذف الحساب والبيانات نهائياً',
+    'privacy_s5_body':
+        'يمكن لصاحب المتجر في أي وقت حذف حسابه ومتجره وكامل بياناته نهائياً من داخل التطبيق عبر: الإعدادات ← حذف الحساب والمتجر نهائياً، مع الإبقاء فقط على تفضيلات اللغة والمظهر على الجهاز.',
+    'privacy_s6_title': 'التواصل مع الدعم الفني',
+    'privacy_s6_body':
+        'لأي استفسار حول خصوصيتك أو للمساعدة الفنية، يسعدنا تواصلك معنا عبر البريد الإلكتروني الرسمي:',
+
+    'terms_s1_title': 'طبيعة الخدمة',
+    'terms_s1_body':
+        'يُقدَّم تطبيق كاشيرك كأداة تقنية مساعدة لإدارة المبيعات ونقطة البيع والمخزون والحسابات اليومية للمتاجر، ولا يُعد بديلاً عن الاستشارة المحاسبية أو القانونية أو الضريبية الرسمية.',
+    'terms_s2_title': 'مسؤولية صاحب المتجر والموظفين',
+    'terms_s2_body':
+        'يتحمل صاحب المتجر مسؤولية الحفاظ على سرية كلمة المرور ومراجعة صلاحيات الكاشيرات والموظفين المضافين في متجره، بما في ذلك صلاحيات الخصم والبيع الآجل وإدارة المنتجات.',
+    'terms_s3_title': 'المزامنة الدورية للعمليات المحلية',
+    'terms_s3_body':
+        'رغم دعم العمل دون إنترنت، تقع على المستخدم مسؤولية الاتصال بالإنترنت بشكل دوري لإتمام مزامنة الفواتير والمشتريات والمصاريف المحفوظة على الجهاز وتجنب فقدانها عند تغيير أو تهيئة الهاتف.',
+    'terms_s4_title': 'الاستخدام العادل ورموز التحقق',
+    'terms_s4_body':
+        'يُشترط استخدام التطبيق في الأغراض التجارية المشروعة فقط، ويُمنع إساءة استخدام خدمة إرسال رموز التحقق أو إرسال طلبات متكررة بشكل غير طبيعي.',
+    'terms_s5_title': 'حذف الحساب وتحديث الشروط',
+    'terms_s5_body':
+        'يحق لك التوقف عن استخدام التطبيق أو حذف حسابك نهائياً في أي وقت من الإعدادات. قد نقوم بتحديث هذه الشروط مستقبلاً لتحسين الخدمة وسيتاح أحدث إصدار منها دائماً داخل هذه الشاشة.',
   };
 
   static const Map<String, String> _en = {
@@ -1351,5 +1415,69 @@ class AppTranslations extends Translations {
         'Too many attempts right now. Please wait a moment and try again.',
     'err_too_many_requests_wait':
         'Please wait @seconds seconds before trying again.',
+
+    // Splash & Onboarding
+    'onboarding_skip': 'Skip',
+    'onboarding_next': 'Next',
+    'onboarding_get_started': 'Get Started',
+    'onboarding_slide1_title': 'Sell Faster.. Even Offline',
+    'onboarding_slide1_subtitle':
+        'Scan barcodes, issue invoices, and manage stock and expiry dates effortlessly with automatic sync once you are back online.',
+    'onboarding_slide2_title': 'Debt Ledger & Printing in Your Pocket',
+    'onboarding_slide2_subtitle':
+        'Track credit sales and partial payments, remind customers via WhatsApp in one tap, and print receipts on Bluetooth thermal printers.',
+    'onboarding_slide3_title': 'Your Profits & Shifts Under Control',
+    'onboarding_slide3_subtitle':
+        'Monitor real profits and expenses, export PDF & Excel reports, and manage cash drawer shifts and cashier permissions securely.',
+
+    // Legal (Privacy Policy & Terms of Use) & Support
+    'legal_title': 'Privacy & Terms of Use',
+    'privacy_policy_tab': 'Privacy Policy',
+    'terms_of_use_tab': 'Terms of Use',
+    'agree_terms_prefix': 'I agree to the ',
+    'agree_terms_and': ' and ',
+    'privacy_policy_link': 'Privacy Policy',
+    'terms_of_use_link': 'Terms of Use',
+    'about_support_section': 'About & Support',
+    'legal_menu_title': 'Privacy Policy & Terms of Use',
+    'contact_support_title': 'Contact Support',
+    'support_email_subject': 'Support - Cashierak App',
+    'support_email_copied': 'Support email copied: @email',
+    'contact_support_button': 'Email Support Team',
+
+    'privacy_s1_title': 'Data We Collect to Run Your Store',
+    'privacy_s1_body':
+        'Cashierak stores the information you enter to operate your business: account and store details, products, categories and expiry dates, sales invoices and returns, purchases and expenses, customer ledger, debts and payment records, cash shifts, and staff permissions.',
+    'privacy_s2_title': 'Permissions & Their Purpose',
+    'privacy_s2_body':
+        '• Camera: Used solely for scanning product barcodes without saving any photos or videos.\n• Bluetooth: Used solely to connect to 58mm/80mm thermal printers for printing receipts.\n• Notifications: Used to alert you about low stock, upcoming expiry dates, and completed syncs.\n• Sharing: Used to export PDF/Excel reports or open WhatsApp at your direct request without accessing your phone contacts.',
+    'privacy_s3_title': 'Offline Storage & Cloud Sync',
+    'privacy_s3_body':
+        'The app keeps a secure local copy of your store records on your device so you can keep selling even without internet, then syncs pending changes automatically with your store account once connected.',
+    'privacy_s4_title': 'Verification Codes & Advertising Privacy',
+    'privacy_s4_body':
+        'Verification messages (via SMS or email) are used strictly to protect your account and confirm your identity. We never sell or share your store or customer data with any advertising or third-party marketing networks.',
+    'privacy_s5_title': 'Permanent Account & Data Deletion',
+    'privacy_s5_body':
+        'Store owners can permanently delete their account, store, and all associated data anytime inside the app via: Settings -> Delete Account & Store Permanently. Only language and appearance preferences remain on the device.',
+    'privacy_s6_title': 'Contact Us',
+    'privacy_s6_body':
+        'For any privacy questions or technical assistance, please reach out to our official support email:',
+
+    'terms_s1_title': 'Nature of the Service',
+    'terms_s1_body':
+        'Cashierak is provided as a practical digital tool to help stores manage point of sale, inventory, and daily records. It does not constitute official accounting, legal, or tax advice.',
+    'terms_s2_title': 'Store Owner & Staff Responsibility',
+    'terms_s2_body':
+        'The store owner is responsible for keeping account passwords confidential and properly managing cashier accounts and permissions, including discounts, credit sales, and inventory editing.',
+    'terms_s3_title': 'Periodic Sync Responsibility',
+    'terms_s3_body':
+        'While Cashierak supports offline operation, you are responsible for connecting to the internet periodically so locally stored invoices, purchases, and expenses sync safely to your store account.',
+    'terms_s4_title': 'Fair Use & Verification Protection',
+    'terms_s4_body':
+        'You agree to use the app for lawful commercial purposes only and not to misuse or repeatedly abuse the verification code (OTP) delivery service.',
+    'terms_s5_title': 'Account Deletion & Updates to Terms',
+    'terms_s5_body':
+        'You may stop using the app or permanently delete your account at any time from Settings. We may update these terms in the future to improve the service, and the latest version will always be available here.',
   };
 }

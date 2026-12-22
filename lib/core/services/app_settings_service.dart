@@ -11,11 +11,13 @@ class AppSettingsService extends GetxService {
   static const String boxName = 'app_settings_box';
   static const String _isDarkModeKey = 'isDarkMode';
   static const String _languageCodeKey = 'languageCode';
+  static const String hasSeenOnboardingKey = 'has_seen_onboarding';
 
   final GetStorage _storage;
 
   late final RxBool isDarkMode = _readInitialDarkMode().obs;
   late final RxString languageCode = _readInitialLanguageCode().obs;
+  late final RxBool hasSeenOnboardingObs = _readInitialOnboarding().obs;
 
   static Future<void> initStorage() async {
     await GetStorage.init(boxName);
@@ -32,6 +34,17 @@ class AppSettingsService extends GetxService {
       return saved!;
     }
     return 'ar';
+  }
+
+  bool _readInitialOnboarding() {
+    return _storage.read<bool>(hasSeenOnboardingKey) ?? false;
+  }
+
+  bool get hasSeenOnboarding => hasSeenOnboardingObs.value;
+
+  Future<void> setHasSeenOnboarding(bool seen) async {
+    hasSeenOnboardingObs.value = seen;
+    await _storage.write(hasSeenOnboardingKey, seen);
   }
 
   ThemeMode get themeMode =>

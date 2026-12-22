@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/currency_dropdown_field.dart';
+import '../../views/legal_view.dart';
 import '../controllers/settings_controller.dart';
 
 class SettingsView extends GetView<SettingsController> {
@@ -323,6 +324,42 @@ class SettingsView extends GetView<SettingsController> {
                     title: Text('change_password_title'.tr),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _openChangePasswordDialog(context),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+            _SectionHeader(title: 'about_support_section'.tr),
+            Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.privacy_tip_outlined,
+                      color: colorScheme.primary,
+                    ),
+                    title: Text('legal_menu_title'.tr),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LegalView(initialTab: 0),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.support_agent_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: Text('contact_support_title'.tr),
+                    subtitle: const Text(
+                      kSupportEmail,
+                      textDirection: TextDirection.ltr,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: launchSupportEmail,
                   ),
                 ],
               ),
