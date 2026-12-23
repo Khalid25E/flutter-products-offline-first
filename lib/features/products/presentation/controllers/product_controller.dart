@@ -182,6 +182,19 @@ class ProductController extends GetxController {
     final pending = await _productRepository.getPendingLocalProducts();
     products.assignAll(visible);
     pendingCount.value = pending.length;
+
+    final notif = _notif;
+    if (notif != null &&
+        notif.notifications.any((n) => n.type == AppNotificationType.lowStock)) {
+      for (final product in visible) {
+        if (!product.isLowStock) {
+          await notif.resolveLowStockAlert(
+            productName: product.name,
+            productKey: product.localId,
+          );
+        }
+      }
+    }
   }
 
   Future<void> fetchProducts({bool showLoader = true}) async {
@@ -291,6 +304,7 @@ class ProductController extends GetxController {
         await _notif?.notifyLowStock(
           productName: name.trim(),
           stockQuantity: stockQuantity,
+          productKey: result.product?.localId,
         );
       }
 
@@ -369,6 +383,12 @@ class ProductController extends GetxController {
         await _notif?.notifyLowStock(
           productName: newName.trim(),
           stockQuantity: effectiveQty,
+          productKey: product.localId,
+        );
+      } else {
+        await _notif?.resolveLowStockAlert(
+          productName: newName.trim(),
+          productKey: product.localId,
         );
       }
 

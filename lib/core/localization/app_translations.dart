@@ -303,6 +303,7 @@ class AppTranslations extends Translations {
     'notifications_title': 'مركز الإشعارات',
     'mark_all_read': 'تحديد الكل كمقروء',
     'clear_notifications': 'مسح الكل',
+    'clear_notifications_confirm': 'هل تريد مسح جميع الإشعارات؟',
     'no_notifications_title': 'لا توجد إشعارات حالياً',
     'no_notifications_subtitle':
         'ستظهر هنا تنبيهات انخفاض المخزون وإشعارات اكتمال المزامنة',
@@ -1096,6 +1097,8 @@ class AppTranslations extends Translations {
     'notifications_title': 'Notifications',
     'mark_all_read': 'Mark All Read',
     'clear_notifications': 'Clear All',
+    'clear_notifications_confirm':
+        'Are you sure you want to clear all notifications?',
     'no_notifications_title': 'No notifications yet',
     'no_notifications_subtitle':
         'Low-stock alerts and sync completion updates will appear here',

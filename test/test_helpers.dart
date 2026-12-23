@@ -24,6 +24,7 @@ import 'package:product_app/features/settings/data/repositories/store_settings_r
 void configureGetTestLifecycle() {
   setUp(() {
     Get.testMode = true;
+    Get.addTranslations(AppTranslations().keys);
     Get.locale = const Locale('ar');
   });
 
@@ -246,6 +247,7 @@ class InMemoryNotificationService extends GetxService
   Future<void> notifyLowStock({
     required String productName,
     required int stockQuantity,
+    String? productKey,
   }) async {
     notifications.insert(
       0,
@@ -258,9 +260,26 @@ class InMemoryNotificationService extends GetxService
         }),
         type: AppNotificationType.lowStock,
         createdAt: DateTime.now(),
+        productKey: productKey,
       ),
     );
   }
+
+  @override
+  Future<void> resolveLowStockAlert({
+    required String productName,
+    String? productKey,
+  }) async {
+    notifications.removeWhere(
+      (item) =>
+          item.type == AppNotificationType.lowStock &&
+          ((productKey != null && item.productKey == productKey) ||
+              item.body.contains(productName)),
+    );
+  }
+
+  @override
+  Future<void> reloadFromStorage() async {}
 
   @override
   Future<void> notifySyncComplete({required int syncedChangesCount}) async {

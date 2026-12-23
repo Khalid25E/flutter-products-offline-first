@@ -7,6 +7,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:product_app/core/network/dio_client.dart';
 import 'package:product_app/core/network/network_service.dart';
+import 'package:product_app/core/services/notification_service.dart';
 import 'package:product_app/features/categories/data/datasources/hive_category_local_source.dart';
 import 'package:product_app/features/categories/data/models/category_model.dart';
 import 'package:product_app/features/expenses/data/repositories/expense_repository.dart';
@@ -14,6 +15,7 @@ import 'package:product_app/features/expenses/presentation/controllers/expense_c
 import 'package:product_app/features/expenses/presentation/views/expenses_view.dart';
 import 'package:product_app/features/invoices/data/datasources/hive_invoice_local_source.dart';
 import 'package:product_app/features/invoices/data/models/invoice_model.dart';
+import 'package:product_app/features/notifications/presentation/views/notification_center_view.dart';
 import 'package:product_app/features/products/data/datasources/hive_product_local_source.dart';
 import 'package:product_app/features/products/data/models/product_model.dart';
 import 'package:product_app/features/products/data/repositories/product_repository.dart';
@@ -291,6 +293,72 @@ void main() {
       expect(purchaseController.purchases.first.supplierName, 'مورد التجزئة');
       expect(purchaseController.purchases.first.items.length, 1);
       expect(purchaseController.purchases.first.items.first.productName, 'تمر فاخر');
+    },
+  );
+
+  testWidgets(
+    'NotificationService persists alerts across reload, deduplicates and resolves restocked items, and NotificationCenterView confirms before clearing',
+    (WidgetTester tester) async {
+      final service = NotificationService(
+        enableNativePlugin: false,
+        useMemoryStore: true,
+      );
+      await service.init();
+      Get.put<NotificationService>(service);
+
+      // Add low-stock alert and sync alert
+      await service.notifyLowStock(
+        productName: 'زبادي',
+        stockQuantity: 2,
+        productKey: 'prod_1',
+      );
+      await service.notifySyncComplete(syncedChangesCount: 3);
+      expect(service.notifications.length, 2);
+
+      // Updating same product low-stock alert deduplicates in place instead of spamming
+      await service.notifyLowStock(
+        productName: 'زبادي',
+        stockQuantity: 1,
+        productKey: 'prod_1',
+      );
+      expect(service.notifications.length, 2);
+      expect(service.notifications.first.body.contains('1'), isTrue);
+
+      // Simulate app restart / memory wipe -> reloadFromStorage restores persisted notifications!
+      service.notifications.clear();
+      expect(service.notifications, isEmpty);
+      await service.reloadFromStorage();
+      expect(service.notifications.length, 2);
+
+      // Resolving restocked product removes ONLY that low-stock alert while keeping sync alert
+      await service.resolveLowStockAlert(
+        productName: 'زبادي',
+        productKey: 'prod_1',
+      );
+      expect(service.notifications.length, 1);
+      expect(service.notifications.first.type, AppNotificationType.syncComplete);
+
+      // Open NotificationCenterView: tapping clear requires confirmation dialog
+      await tester.pumpWidget(wrapTestApp(home: const NotificationCenterView()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.delete_sweep_outlined));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      // Cancelling preserves notifications
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
+      expect(service.notifications.length, 1);
+
+      // Confirming clears notifications cleanly
+      await tester.tap(find.byIcon(Icons.delete_sweep_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حذف'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(service.notifications, isEmpty);
     },
   );
 }

@@ -870,6 +870,7 @@ class PosController extends GetxController {
             await notif?.notifyLowStock(
               productName: stored.name,
               stockQuantity: nextQty,
+              productKey: stored.localId,
             );
           }
         }

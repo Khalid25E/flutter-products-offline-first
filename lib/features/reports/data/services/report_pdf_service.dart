@@ -1,5 +1,6 @@
-import 'dart:typed_data';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -30,7 +31,295 @@ class ReportPdfService {
     return '${_fmtDateOnly(date)}  $h:$m';
   }
 
+  static bool get _supportsNativeHtmlPdf =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  /// Builds a clean, 100% offline HTML/CSS financial report rendered natively via
+  /// Android WebView / iOS WKWebView HarfBuzz for flawless Arabic & English typography.
+  static Future<String> buildReportHtml({
+    required FinancialReportModel report,
+    required String storeName,
+    required String currency,
+    required String periodLabel,
+  }) async {
+    final isArabicLocale = Get.locale?.languageCode != 'en';
+    final pdfCurrency = PdfFontHelper.formatPdfCurrency(
+      currency,
+      isArabicLocale,
+    );
+    final dir = isArabicLocale ? 'rtl' : 'ltr';
+    final align = isArabicLocale ? 'right' : 'left';
+    final fontCss = await PdfFontHelper.loadEmbeddedFontCss();
+
+    String esc(String value) => PdfFontHelper.escapeHtml(value);
+
+    final rangeText =
+        '${_fmtDateOnly(report.from)}  —  ${_fmtDateOnly(report.to)}';
+
+    final summaryRows = <(String, String, bool)>[
+      (
+        'report_total_sales'.tr,
+        '${_fmt(report.totalSales)} $pdfCurrency  (${'report_invoices_count_short'.trParams({'count': '${report.invoicesCount}'})})',
+        false,
+      ),
+      (
+        'report_cash_sales'.tr,
+        '${_fmt(report.cashSales)} $pdfCurrency',
+        false,
+      ),
+      (
+        'report_credit_sales'.tr,
+        '${_fmt(report.creditSales)} $pdfCurrency',
+        false,
+      ),
+      (
+        'report_sales_profit'.tr,
+        '${_fmt(report.totalSalesProfit)} $pdfCurrency',
+        false,
+      ),
+      (
+        'report_operating_expenses'.tr,
+        '${_fmt(report.totalExpenses)} $pdfCurrency',
+        false,
+      ),
+      (
+        'report_real_net_profit'.tr,
+        '${_fmt(report.realNetProfit)} $pdfCurrency',
+        true,
+      ),
+      (
+        'report_period_purchases'.tr,
+        '${_fmt(report.totalPurchases)} $pdfCurrency',
+        false,
+      ),
+      (
+        'report_unpaid_debts'.tr,
+        '${_fmt(report.totalUnpaidDebts)} $pdfCurrency  (${report.unpaidDebtsCount})',
+        false,
+      ),
+    ];
+
+    final summaryHtml = summaryRows.map((row) {
+      final cls = row.$3 ? ' class="highlight"' : '';
+      return '''
+<tr$cls>
+  <td>${esc(row.$1)}</td>
+  <td class="val">${esc(row.$2)}</td>
+</tr>''';
+    }).join('\n');
+
+    final topProductsHtml = report.topSellingProducts.isEmpty
+        ? '<p class="empty">${esc('report_no_top_products'.tr)}</p>'
+        : '''
+<table>
+  <thead>
+    <tr>
+      <th>${esc('product_name_label'.tr)}</th>
+      <th class="num">${esc('qty_short'.tr)}</th>
+      <th class="val">${esc('report_revenue_col'.tr)}</th>
+    </tr>
+  </thead>
+  <tbody>
+    ${report.topSellingProducts.map((item) => '''
+<tr>
+  <td>${esc(item.productName)}</td>
+  <td class="num">${item.totalQuantity}</td>
+  <td class="val">${esc('${_fmt(item.totalRevenue)} $pdfCurrency')}</td>
+</tr>''').join('\n')}
+  </tbody>
+</table>''';
+
+    final expensesHtml = report.expenseSummaries.isEmpty
+        ? '<p class="empty">${esc('report_no_expenses'.tr)}</p>'
+        : '''
+<table>
+  <thead>
+    <tr>
+      <th>${esc('report_expense_item_col'.tr)}</th>
+      <th class="num">${esc('report_count_col'.tr)}</th>
+      <th class="val">${esc('amount_label'.tr)}</th>
+    </tr>
+  </thead>
+  <tbody>
+    ${report.expenseSummaries.map((item) => '''
+<tr>
+  <td>${esc(item.label)}</td>
+  <td class="num">${item.count}</td>
+  <td class="val">${esc('${_fmt(item.totalAmount)} $pdfCurrency')}</td>
+</tr>''').join('\n')}
+  </tbody>
+</table>''';
+
+    return '''
+<!DOCTYPE html>
+<html lang="${isArabicLocale ? 'ar' : 'en'}" dir="$dir">
+<head>
+<meta charset="utf-8">
+<style>
+$fontCss
+* { box-sizing: border-box; }
+@page { size: A4; margin: 14mm; }
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'CashierakArabic', 'Noto Naskh Arabic', 'Tahoma', sans-serif;
+  font-size: 13px;
+  color: #111827;
+  direction: $dir;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.hero {
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+.store-title {
+  margin: 0 0 4px 0;
+  font-size: 21px;
+  font-weight: 700;
+  color: #1E40AF;
+  text-align: center;
+}
+.report-subtitle {
+  margin: 0 0 10px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1F2937;
+  text-align: center;
+}
+.hero-divider {
+  border: none;
+  border-top: 1px solid #BFDBFE;
+  margin: 8px 0;
+}
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: #374151;
+  margin: 2px 0;
+}
+.section-title {
+  margin: 18px 0 8px 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1E40AF;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+th, td {
+  border: 1px solid #D1D5DB;
+  padding: 8px 10px;
+  text-align: $align;
+}
+th {
+  background: #F1F5F9;
+  font-weight: 700;
+  white-space: nowrap;
+}
+td.val, th.val {
+  font-weight: 700;
+  white-space: nowrap;
+}
+td.num, th.num {
+  text-align: center;
+  white-space: nowrap;
+}
+tr.highlight td {
+  background: #ECFDF5;
+  color: #047857;
+  font-weight: 700;
+  font-size: 14px;
+}
+.empty {
+  color: #6B7280;
+  margin: 6px 0 14px 0;
+}
+.footer {
+  margin-top: 22px;
+  text-align: center;
+  font-size: 11px;
+  color: #6B7280;
+}
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1 class="store-title">${esc(storeName)}</h1>
+    <p class="report-subtitle">${esc('financial_reports_title'.tr)}</p>
+    <hr class="hero-divider">
+    <div class="meta-row">
+      <strong>${esc('${'report_period_label'.tr}: $periodLabel')}</strong>
+      <span>${esc(rangeText)}</span>
+    </div>
+    <div class="meta-row">
+      <span>${esc('report_generated_at'.tr)}</span>
+      <span>${esc(_fmtDateTime(DateTime.now()))}</span>
+    </div>
+  </div>
+
+  <h2 class="section-title">${esc('report_summary_section'.tr)}</h2>
+  <table>
+    <tbody>
+      $summaryHtml
+    </tbody>
+  </table>
+
+  <h2 class="section-title">${esc('report_top_products_section'.tr)}</h2>
+  $topProductsHtml
+
+  <h2 class="section-title">${esc('report_expenses_summary_section'.tr)}</h2>
+  $expensesHtml
+
+  <div class="footer">${esc('app_name'.tr)}</div>
+</body>
+</html>
+''';
+  }
+
   static Future<Uint8List> buildReportPdf({
+    required FinancialReportModel report,
+    required String storeName,
+    required String currency,
+    required String periodLabel,
+  }) async {
+    if (_supportsNativeHtmlPdf) {
+      try {
+        final html = await buildReportHtml(
+          report: report,
+          storeName: storeName,
+          currency: currency,
+          periodLabel: periodLabel,
+        );
+        // ignore: deprecated_member_use
+        final nativeBytes = await Printing.convertHtml(
+          html: html,
+          format: PdfPageFormat.a4,
+        );
+        if (nativeBytes.isNotEmpty) {
+          return nativeBytes;
+        }
+      } catch (_) {
+        // Silently fall back to package:pdf in headless test / unsupported environments.
+      }
+    }
+
+    return _buildFallbackPackagePdf(
+      report: report,
+      storeName: storeName,
+      currency: currency,
+      periodLabel: periodLabel,
+    );
+  }
+
+  static Future<Uint8List> _buildFallbackPackagePdf({
     required FinancialReportModel report,
     required String storeName,
     required String currency,

@@ -722,4 +722,106 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'InvoicePdfService & ReportPdfService build offline HTML templates with embedded Tajawal font, RTL/LTR direction, nowrap headers, and Arabic words like نقدي and زبادي',
+    (WidgetTester tester) async {
+      final invoice = InvoiceModel(
+        localId: 'inv_html_1',
+        serverId: 200,
+        clientInvoiceId: 'INV-HTML-200',
+        invoiceNumber: 'INV-0200',
+        cashierName: 'أحمد',
+        customerName: 'فهد',
+        subtotal: 250,
+        discount: 25,
+        total: 225,
+        totalProfit: 80,
+        paymentMethod: 'Cash',
+        isPaid: true,
+        items: const [
+          InvoiceItemModel(
+            productId: 1,
+            productName: 'زبادي طازج',
+            quantity: 5,
+            unitPrice: 50,
+            unitCostPrice: 30,
+          ),
+        ],
+        createdAt: DateTime(2026, 12, 23, 14, 0),
+        updatedAt: DateTime(2026, 12, 23, 14, 0),
+      );
+
+      final report = FinancialReportModel.compute(
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2026, 12, 23),
+        invoices: [invoice],
+        purchases: const [],
+        expenses: [
+          ExpenseModel(
+            id: 1,
+            title: 'كهرباء',
+            category: 'فواتير',
+            amount: 20,
+            expenseDate: DateTime(2026, 12, 10),
+          ),
+        ],
+      );
+
+      final htmls = await tester.runAsync(() async {
+        Get.locale = const Locale('ar');
+        final arReceiptHtml = await InvoicePdfService.buildReceiptHtml(
+          invoice: invoice,
+          storeName: 'بقالة الخير',
+          currency: 'ر.ي',
+          compact80mm: true,
+        );
+        final arReportHtml = await ReportPdfService.buildReportHtml(
+          report: report,
+          storeName: 'بقالة الخير',
+          currency: 'ر.ي',
+          periodLabel: 'هذا الشهر',
+        );
+
+        Get.locale = const Locale('en');
+        final enReceiptHtml = await InvoicePdfService.buildReceiptHtml(
+          invoice: invoice,
+          storeName: 'Al-Khair Store',
+          currency: 'ر.ي',
+          compact80mm: true,
+        );
+        final enReportHtml = await ReportPdfService.buildReportHtml(
+          report: report,
+          storeName: 'Al-Khair Store',
+          currency: 'ر.ي',
+          periodLabel: 'This Month',
+        );
+        return (arReceiptHtml, arReportHtml, enReceiptHtml, enReportHtml);
+      });
+
+      expect(htmls, isNotNull);
+      final (arReceipt, arReport, enReceipt, enReport) = htmls!;
+
+      // Arabic receipt: RTL, embedded base64 font, nowrap table headers, Arabic words & formatted currency
+      expect(arReceipt.contains('dir="rtl"'), isTrue);
+      expect(arReceipt.contains('data:font/ttf;base64,'), isTrue);
+      expect(arReceipt.contains('white-space: nowrap'), isTrue);
+      expect(arReceipt.contains('زبادي طازج'), isTrue);
+      expect(arReceipt.contains('نقدي'), isTrue);
+      expect(arReceipt.contains('ريال يمني'), isTrue);
+      expect(arReceipt.contains('شكرا لتعاملكم معنا!'), isTrue);
+
+      // Arabic report: RTL + embedded font + formatted currency
+      expect(arReport.contains('dir="rtl"'), isTrue);
+      expect(arReport.contains('data:font/ttf;base64,'), isTrue);
+      expect(arReport.contains('ريال يمني'), isTrue);
+      expect(arReport.contains('زبادي طازج'), isTrue);
+
+      // English receipt & report: LTR + ISO currency code YER
+      expect(enReceipt.contains('dir="ltr"'), isTrue);
+      expect(enReceipt.contains('YER'), isTrue);
+      expect(enReport.contains('dir="ltr"'), isTrue);
+      expect(enReport.contains('YER'), isTrue);
+    },
+  );
 }

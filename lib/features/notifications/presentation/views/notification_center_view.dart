@@ -35,7 +35,7 @@ class NotificationCenterView extends StatelessWidget {
                   ),
                 IconButton(
                   tooltip: 'clear_notifications'.tr,
-                  onPressed: service.clearAll,
+                  onPressed: () => _confirmClearAll(context, service),
                   icon: const Icon(Icons.delete_sweep_outlined),
                 ),
               ],
@@ -43,7 +43,9 @@ class NotificationCenterView extends StatelessWidget {
           }),
         ],
       ),
-      body: Obx(() {
+      body: SafeArea(
+        top: false,
+        child: Obx(() {
         if (service.notifications.isEmpty) {
           return Center(
             child: Padding(
@@ -185,6 +187,38 @@ class NotificationCenterView extends StatelessWidget {
           },
         );
       }),
+      ),
     );
+  }
+
+  Future<void> _confirmClearAll(
+    BuildContext context,
+    NotificationService service,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('clear_notifications'.tr),
+        content: Text('clear_notifications_confirm'.tr),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('cancel'.tr),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              minimumSize: const Size(96, 42),
+            ),
+            child: Text('delete'.tr),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await service.clearAll();
+    }
   }
 }
