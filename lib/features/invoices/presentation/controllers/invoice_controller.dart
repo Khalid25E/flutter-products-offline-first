@@ -33,6 +33,7 @@ class InvoiceController extends GetxController {
   final isLoading = false.obs;
   final isSyncing = false.obs;
   final isUpdating = false.obs;
+  final isSharingPdf = false.obs;
   final selectedFilter = InvoiceFilter.all.obs;
   final selectedDateFilter = InvoiceDateFilter.all.obs;
   final customDateRange = Rxn<DateTimeRange>();
@@ -289,6 +290,8 @@ class InvoiceController extends GetxController {
   }
 
   Future<void> shareInvoicePdf(InvoiceModel invoice) async {
+    if (isSharingPdf.value) return;
+    isSharingPdf.value = true;
     try {
       await InvoicePdfService.shareReceipt(
         invoice: invoice,
@@ -297,6 +300,8 @@ class InvoiceController extends GetxController {
       );
     } catch (_) {
       _showError('pdf_share_failed'.tr);
+    } finally {
+      isSharingPdf.value = false;
     }
   }
 

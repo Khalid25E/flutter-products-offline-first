@@ -9,6 +9,7 @@ import 'package:product_app/core/services/app_settings_service.dart';
 import 'package:product_app/core/services/invoice_pdf_service.dart';
 import 'package:product_app/core/services/notification_service.dart';
 import 'package:product_app/core/services/pdf_font_helper.dart';
+import 'package:product_app/core/services/pdf_raster_renderer.dart';
 import 'package:product_app/core/storage/token_storage_service.dart';
 import 'package:product_app/features/categories/data/repositories/category_repository.dart';
 import 'package:product_app/features/categories/presentation/controllers/category_controller.dart';
@@ -724,12 +725,12 @@ void main() {
   );
 
   testWidgets(
-    'InvoicePdfService & ReportPdfService build offline HTML templates with embedded Tajawal font, RTL/LTR direction, nowrap headers, and Arabic words like نقدي and زبادي',
+    'PdfRasterRenderer renders crisp PNG pages and multi-page A4 report PDF without Printing.convertHtml',
     (WidgetTester tester) async {
       final invoice = InvoiceModel(
-        localId: 'inv_html_1',
+        localId: 'inv_raster_1',
         serverId: 200,
-        clientInvoiceId: 'INV-HTML-200',
+        clientInvoiceId: 'INV-RASTER-200',
         invoiceNumber: 'INV-0200',
         cashierName: 'أحمد',
         customerName: 'فهد',
@@ -742,7 +743,7 @@ void main() {
         items: const [
           InvoiceItemModel(
             productId: 1,
-            productName: 'زبادي طازج',
+            productName: 'زبادي كبير',
             quantity: 5,
             unitPrice: 50,
             unitCostPrice: 30,
@@ -752,76 +753,142 @@ void main() {
         updatedAt: DateTime(2026, 12, 23, 14, 0),
       );
 
-      final report = FinancialReportModel.compute(
+      // Build a large report with 38 distinct products + 10 expenses to trigger automatic A4 pagination.
+      final largeItems = List<InvoiceItemModel>.generate(
+        38,
+        (i) => InvoiceItemModel(
+          productId: i + 1,
+          productName: 'منتج زبادي رقم ${i + 1}',
+          quantity: i + 1,
+          unitPrice: 25,
+          unitCostPrice: 15,
+        ),
+      );
+      final bigInvoice = InvoiceModel(
+        localId: 'inv_raster_big',
+        serverId: 201,
+        clientInvoiceId: 'INV-RASTER-201',
+        invoiceNumber: 'INV-0201',
+        cashierName: 'أحمد',
+        customerName: 'سالم',
+        subtotal: 18525,
+        discount: 0,
+        total: 18525,
+        totalProfit: 7410,
+        paymentMethod: 'Cash',
+        isPaid: true,
+        items: largeItems,
+        createdAt: DateTime(2026, 12, 23, 15, 0),
+        updatedAt: DateTime(2026, 12, 23, 15, 0),
+      );
+      final expenses = List<ExpenseModel>.generate(
+        10,
+        (i) => ExpenseModel(
+          id: i + 1,
+          title: 'مصروف تشغيل ${i + 1}',
+          category: 'تشغيل ${i + 1}',
+          amount: 100 + i * 10,
+          expenseDate: DateTime(2026, 12, 10 + i),
+        ),
+      );
+      final largeReport = FinancialReportModel.compute(
         from: DateTime(2026, 12, 1),
         to: DateTime(2026, 12, 23),
-        invoices: [invoice],
+        invoices: [bigInvoice],
         purchases: const [],
-        expenses: [
-          ExpenseModel(
-            id: 1,
-            title: 'كهرباء',
-            category: 'فواتير',
-            amount: 20,
-            expenseDate: DateTime(2026, 12, 10),
-          ),
-        ],
+        expenses: expenses,
       );
 
-      final htmls = await tester.runAsync(() async {
+      final result = await tester.runAsync(() async {
         Get.locale = const Locale('ar');
-        final arReceiptHtml = await InvoicePdfService.buildReceiptHtml(
+        final arReceiptPage = await PdfRasterRenderer.renderReceiptPage(
           invoice: invoice,
           storeName: 'بقالة الخير',
           currency: 'ر.ي',
           compact80mm: true,
         );
-        final arReportHtml = await ReportPdfService.buildReportHtml(
-          report: report,
+        final arReportPages = await PdfRasterRenderer.renderReportPages(
+          report: largeReport,
+          storeName: 'بقالة الخير',
+          currency: 'ر.ي',
+          periodLabel: 'هذا الشهر',
+        );
+        final arReceiptPdf = await InvoicePdfService.buildReceiptPdf(
+          invoice: invoice,
+          storeName: 'بقالة الخير',
+          currency: 'ر.ي',
+          compact80mm: true,
+        );
+        final arReportPdf = await ReportPdfService.buildReportPdf(
+          report: largeReport,
           storeName: 'بقالة الخير',
           currency: 'ر.ي',
           periodLabel: 'هذا الشهر',
         );
 
         Get.locale = const Locale('en');
-        final enReceiptHtml = await InvoicePdfService.buildReceiptHtml(
+        final enReceiptPage = await PdfRasterRenderer.renderReceiptPage(
           invoice: invoice,
           storeName: 'Al-Khair Store',
           currency: 'ر.ي',
           compact80mm: true,
         );
-        final enReportHtml = await ReportPdfService.buildReportHtml(
-          report: report,
+        final enReportPdf = await ReportPdfService.buildReportPdf(
+          report: largeReport,
           storeName: 'Al-Khair Store',
           currency: 'ر.ي',
           periodLabel: 'This Month',
         );
-        return (arReceiptHtml, arReportHtml, enReceiptHtml, enReportHtml);
+
+        return (
+          arReceiptPage,
+          enReceiptPage,
+          arReportPages,
+          arReceiptPdf,
+          arReportPdf,
+          enReportPdf,
+        );
       });
 
-      expect(htmls, isNotNull);
-      final (arReceipt, arReport, enReceipt, enReport) = htmls!;
+      expect(result, isNotNull);
+      final (
+        arReceiptPage,
+        enReceiptPage,
+        arReportPages,
+        arReceiptPdf,
+        arReportPdf,
+        enReportPdf,
+      ) = result!;
 
-      // Arabic receipt: RTL, embedded base64 font, nowrap table headers, Arabic words & formatted currency
-      expect(arReceipt.contains('dir="rtl"'), isTrue);
-      expect(arReceipt.contains('data:font/ttf;base64,'), isTrue);
-      expect(arReceipt.contains('white-space: nowrap'), isTrue);
-      expect(arReceipt.contains('زبادي طازج'), isTrue);
-      expect(arReceipt.contains('نقدي'), isTrue);
-      expect(arReceipt.contains('ريال يمني'), isTrue);
-      expect(arReceipt.contains('شكرا لتعاملكم معنا!'), isTrue);
+      // PNG magic bytes: 0x89 P N G
+      expect(arReceiptPage.pngBytes.length, greaterThan(500));
+      expect(
+        arReceiptPage.pngBytes.sublist(0, 4),
+        equals([0x89, 0x50, 0x4E, 0x47]),
+      );
+      expect(arReceiptPage.heightPt, greaterThan(150));
 
-      // Arabic report: RTL + embedded font + formatted currency
-      expect(arReport.contains('dir="rtl"'), isTrue);
-      expect(arReport.contains('data:font/ttf;base64,'), isTrue);
-      expect(arReport.contains('ريال يمني'), isTrue);
-      expect(arReport.contains('زبادي طازج'), isTrue);
+      expect(enReceiptPage.pngBytes.length, greaterThan(500));
+      expect(
+        enReceiptPage.pngBytes.sublist(0, 4),
+        equals([0x89, 0x50, 0x4E, 0x47]),
+      );
 
-      // English receipt & report: LTR + ISO currency code YER
-      expect(enReceipt.contains('dir="ltr"'), isTrue);
-      expect(enReceipt.contains('YER'), isTrue);
-      expect(enReport.contains('dir="ltr"'), isTrue);
-      expect(enReport.contains('YER'), isTrue);
+      // Large report must automatically span 2+ A4 pages with valid PNG data per page
+      expect(arReportPages.length, greaterThanOrEqualTo(2));
+      for (final page in arReportPages) {
+        expect(page.pngBytes.length, greaterThan(500));
+        expect(
+          page.pngBytes.sublist(0, 4),
+          equals([0x89, 0x50, 0x4E, 0x47]),
+        );
+      }
+
+      // Wrapped PDFs must start with %PDF and be non-empty
+      for (final bytes in [arReceiptPdf, arReportPdf, enReportPdf]) {
+        expect(bytes.length, greaterThan(1000));
+        expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+      }
     },
   );
 }

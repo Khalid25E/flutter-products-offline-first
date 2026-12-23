@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -16,14 +14,18 @@ class PdfCairoFonts {
 class PdfFontHelper {
   PdfFontHelper._();
 
-  // Static TTF fonts (non-variable) bundled locally for 100% offline PDF export.
+  // Static TTF fonts bundled locally for fallback package:pdf rendering (100% offline).
   static const String _regularAssetPath = 'assets/fonts/Tajawal-Regular.ttf';
   static const String _boldAssetPath = 'assets/fonts/Tajawal-Bold.ttf';
+
+  /// Lightweight system Arabic font stack for native WebView/HarfBuzz HTML-to-PDF.
+  /// Works 100% offline with zero Base64 bloat.
+  static const String htmlSystemFontFamily =
+      "'Noto Sans Arabic', 'Roboto', Arial, sans-serif";
 
   static final RegExp _arabicRegex = RegExp(r'[\u0600-\u06FF]');
 
   static PdfCairoFonts? _cachedFonts;
-  static String? _cachedEmbeddedFontCss;
 
   static bool containsArabic(String text) => _arabicRegex.hasMatch(text);
 
@@ -80,53 +82,8 @@ class PdfFontHelper {
     };
   }
 
-  /// Loads Tajawal Regular & Bold as Base64 `@font-face` CSS for 100% offline
-  /// native WebView/HarfBuzz HTML-to-PDF rendering without any network dependency.
-  static Future<String> loadEmbeddedFontCss() async {
-    final existing = _cachedEmbeddedFontCss;
-    if (existing != null) return existing;
-
-    try {
-      final regularData = await rootBundle.load(_regularAssetPath);
-      final boldData = await rootBundle.load(_boldAssetPath);
-
-      final regularB64 = base64Encode(
-        regularData.buffer.asUint8List(
-          regularData.offsetInBytes,
-          regularData.lengthInBytes,
-        ),
-      );
-      final boldB64 = base64Encode(
-        boldData.buffer.asUint8List(
-          boldData.offsetInBytes,
-          boldData.lengthInBytes,
-        ),
-      );
-
-      final css = '''
-@font-face {
-  font-family: 'CashierakArabic';
-  src: url('data:font/ttf;base64,$regularB64') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-}
-@font-face {
-  font-family: 'CashierakArabic';
-  src: url('data:font/ttf;base64,$boldB64') format('truetype');
-  font-weight: 700;
-  font-style: normal;
-}
-''';
-      _cachedEmbeddedFontCss = css;
-      return css;
-    } catch (_) {
-      // Fallback to native system Arabic font if asset loading is unavailable.
-      return '';
-    }
-  }
-
   /// Loads static Arabic + Latin TTF fonts for fallback `package:pdf` rendering
-  /// (used in headless unit tests and non-mobile environments).
+  /// (used in headless unit tests or if WebView PDF conversion times out).
   static Future<PdfCairoFonts> loadCairoFonts() async {
     final existing = _cachedFonts;
     if (existing != null) return existing;

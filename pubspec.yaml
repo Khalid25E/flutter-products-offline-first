@@ -83,6 +83,13 @@ flutter:
     - assets/fonts/Cairo-Bold.ttf
     - assets/fonts/Tajawal-Regular.ttf
     - assets/fonts/Tajawal-Bold.ttf
+  fonts:
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
 
 flutter_launcher_icons:
   android: true

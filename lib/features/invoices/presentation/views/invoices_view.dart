@@ -483,13 +483,26 @@ class InvoicesView extends GetView<InvoiceController> {
                 label: Text('thermal_print_button'.tr),
               ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () => controller.shareInvoicePdf(invoice),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 48),
+              Obx(
+                () => OutlinedButton.icon(
+                  onPressed: controller.isSharingPdf.value
+                      ? null
+                      : () => controller.shareInvoicePdf(invoice),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  icon: controller.isSharingPdf.value
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colorScheme.primary,
+                          ),
+                        )
+                      : const Icon(Icons.share_rounded),
+                  label: Text('share_receipt_button'.tr),
                 ),
-                icon: const Icon(Icons.share_rounded),
-                label: Text('share_receipt_button'.tr),
               ),
             ],
           ),
