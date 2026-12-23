@@ -50,9 +50,24 @@ class _BarcodeScannerViewState extends State<BarcodeScannerView> {
   late int _cartCount;
   ContinuousScanResult? _lastResult;
 
+  static const MethodChannel _beepChannel = MethodChannel(
+    'com.cashierak/scanner_beep',
+  );
   static String? _lastScannedCode;
   static DateTime? _lastScannedAt;
   static const Duration _debounceWindow = Duration(milliseconds: 900);
+
+  static Future<void> _playScannerBeep() async {
+    try {
+      await _beepChannel.invokeMethod<void>('playBeep');
+    } catch (_) {
+      try {
+        await SystemSound.play(SystemSoundType.click);
+      } catch (_) {
+        // Ignore sound failures in headless test environments.
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -101,7 +116,7 @@ class _BarcodeScannerViewState extends State<BarcodeScannerView> {
     _lastScannedAt = now;
 
     HapticFeedback.mediumImpact();
-    SystemSound.play(SystemSoundType.click);
+    unawaited(_playScannerBeep());
 
     if (_isContinuousMode && widget.onContinuousScan != null) {
       final result = await widget.onContinuousScan!(value);

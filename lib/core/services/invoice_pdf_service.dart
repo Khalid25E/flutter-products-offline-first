@@ -35,6 +35,7 @@ class InvoicePdfService {
     String text, {
     pw.TextStyle? style,
     pw.TextAlign? textAlign,
+    int? maxLines,
   }) {
     final dir = _directionFor(text);
     return pw.Directionality(
@@ -43,6 +44,7 @@ class InvoicePdfService {
         text,
         textDirection: dir,
         textAlign: textAlign,
+        maxLines: maxLines,
         style: style,
       ),
     );
@@ -59,11 +61,16 @@ class InvoicePdfService {
     final boldFont = fonts.bold;
 
     final isArabicLocale = Get.locale?.languageCode != 'en';
+    final pdfCurrency = PdfFontHelper.formatPdfCurrency(
+      currency,
+      isArabicLocale,
+    );
     final pageDirection = isArabicLocale
         ? pw.TextDirection.rtl
         : pw.TextDirection.ltr;
 
-    final fontSize = compact80mm ? 8.5 : 10.5;
+    final fontSize = compact80mm ? 8.0 : 10.5;
+    final headerFontSize = compact80mm ? 7.5 : 10.5;
     final titleSize = compact80mm ? 13.5 : 20.0;
     final baseStyle = pw.TextStyle(
       font: regularFont,
@@ -175,12 +182,19 @@ class InvoicePdfService {
                   color: PdfColors.grey300,
                   width: 0.6,
                 ),
-                columnWidths: const {
-                  0: pw.FlexColumnWidth(3),
-                  1: pw.FlexColumnWidth(1.1),
-                  2: pw.FlexColumnWidth(1.4),
-                  3: pw.FlexColumnWidth(1.8),
-                },
+                columnWidths: compact80mm
+                    ? const {
+                        0: pw.FlexColumnWidth(2.4),
+                        1: pw.FlexColumnWidth(1.15),
+                        2: pw.FlexColumnWidth(1.25),
+                        3: pw.FlexColumnWidth(1.9),
+                      }
+                    : const {
+                        0: pw.FlexColumnWidth(3),
+                        1: pw.FlexColumnWidth(1.1),
+                        2: pw.FlexColumnWidth(1.4),
+                        3: pw.FlexColumnWidth(1.8),
+                      },
                 children: [
                   pw.TableRow(
                     decoration: const pw.BoxDecoration(
@@ -190,12 +204,15 @@ class InvoicePdfService {
                         .map(
                           (header) => pw.Padding(
                             padding: pw.EdgeInsets.symmetric(
-                              horizontal: compact80mm ? 3 : 6,
+                              horizontal: compact80mm ? 2.5 : 6,
                               vertical: compact80mm ? 4 : 6,
                             ),
                             child: _smartText(
                               header,
-                              style: boldStyle.copyWith(fontSize: fontSize),
+                              maxLines: 1,
+                              style: boldStyle.copyWith(
+                                fontSize: headerFontSize,
+                              ),
                               textAlign: isArabicLocale
                                   ? pw.TextAlign.right
                                   : pw.TextAlign.left,
@@ -209,20 +226,20 @@ class InvoicePdfService {
                       item.productName,
                       '${item.quantity}',
                       _fmt(item.unitPrice),
-                      '${_fmt(item.lineTotal)} $currency',
+                      '${_fmt(item.lineTotal)} $pdfCurrency',
                     ];
                     return pw.TableRow(
                       children: cells
                           .map(
                             (cellText) => pw.Padding(
                               padding: pw.EdgeInsets.symmetric(
-                                horizontal: compact80mm ? 3 : 6,
+                                horizontal: compact80mm ? 2.5 : 6,
                                 vertical: compact80mm ? 3.5 : 5,
                               ),
                               child: _smartText(
                                 cellText,
                                 style: baseStyle.copyWith(
-                                  fontSize: compact80mm ? 8 : 10,
+                                  fontSize: compact80mm ? 7.8 : 10,
                                 ),
                                 textAlign: _containsArabic(cellText)
                                     ? pw.TextAlign.right
@@ -241,14 +258,14 @@ class InvoicePdfService {
               pw.Divider(),
               _pdfMetaRow(
                 'subtotal_label'.tr,
-                '${_fmt(invoice.subtotal)} $currency',
+                '${_fmt(invoice.subtotal)} $pdfCurrency',
                 baseStyle: baseStyle,
                 boldStyle: boldStyle,
               ),
               if (invoice.discount > 0)
                 _pdfMetaRow(
                   'discount_label'.tr,
-                  '- ${_fmt(invoice.discount)} $currency',
+                  '- ${_fmt(invoice.discount)} $pdfCurrency',
                   baseStyle: baseStyle,
                   boldStyle: boldStyle,
                 ),
@@ -259,13 +276,13 @@ class InvoicePdfService {
                   _smartText(
                     'final_total_label'.tr,
                     style: boldStyle.copyWith(
-                      fontSize: compact80mm ? 11 : 14,
+                      fontSize: compact80mm ? 10.5 : 14,
                     ),
                   ),
                   _smartText(
-                    '${_fmt(invoice.total)} $currency',
+                    '${_fmt(invoice.total)} $pdfCurrency',
                     style: boldStyle.copyWith(
-                      fontSize: compact80mm ? 11.5 : 15,
+                      fontSize: compact80mm ? 11 : 15,
                     ),
                   ),
                 ],

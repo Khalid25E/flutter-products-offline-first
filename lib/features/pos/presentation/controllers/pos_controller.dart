@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -110,9 +112,13 @@ class PosController extends GetxController {
   final NetworkService _network;
   final CustomerRepository? _customerRepository;
 
+  static const int pageSize = 40;
+
   final cartItems = <PosCartItem>[].obs;
   final heldCarts = <HeldCartModel>[].obs;
   final searchQuery = ''.obs;
+  final hasSearchText = false.obs;
+  final visibleLimit = pageSize.obs;
   final paymentMethod = 'Cash'.obs;
   final discountAmount = 0.0.obs;
   final selectedDiscountPercent = RxnInt();
@@ -125,6 +131,7 @@ class PosController extends GetxController {
   final selectedCustomer = Rxn<CustomerModel>();
 
   Worker? _sessionWorker;
+  Timer? _searchDebounce;
   String? _lastBarcodeCode;
   DateTime? _lastBarcodeAt;
   static const Duration _barcodeDebounce = Duration(milliseconds: 900);
@@ -265,8 +272,23 @@ class PosController extends GetxController {
     }).toList();
   }
 
+  List<ProductModel> get visibleProducts {
+    final all = availableProducts;
+    final limit = visibleLimit.value;
+    if (all.length <= limit) return all;
+    return all.take(limit).toList();
+  }
+
+  bool get hasMoreProducts => availableProducts.length > visibleLimit.value;
+
+  void loadMoreProducts() {
+    if (!hasMoreProducts) return;
+    visibleLimit.value += pageSize;
+  }
+
   @override
   void onClose() {
+    _searchDebounce?.cancel();
     _sessionWorker?.dispose();
     heldCarts.clear();
     searchController.dispose();
@@ -276,12 +298,25 @@ class PosController extends GetxController {
   }
 
   void updateSearch(String value) {
-    searchQuery.value = value;
+    hasSearchText.value = value.isNotEmpty;
+    _searchDebounce?.cancel();
+    if (value.trim().isEmpty) {
+      searchQuery.value = '';
+      visibleLimit.value = pageSize;
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      searchQuery.value = value;
+      visibleLimit.value = pageSize;
+    });
   }
 
   void clearSearch() {
+    _searchDebounce?.cancel();
     searchController.clear();
+    hasSearchText.value = false;
     searchQuery.value = '';
+    visibleLimit.value = pageSize;
   }
 
   void updateDiscount(String raw) {

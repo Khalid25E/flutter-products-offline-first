@@ -53,45 +53,53 @@ class InvoicesView extends GetView<InvoiceController> {
 
         return Column(
           children: [
-            // Payment / Debt Filter Chips
-            SizedBox(
-              height: 50,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
+            // Payment / Debt Filter Chips — 4 balanced tabs fitting cleanly in a single row
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+              child: Row(
                 children: [
-                  _FilterChipItem(
-                    label: 'all_categories'.tr,
-                    selected:
-                        controller.selectedFilter.value == InvoiceFilter.all,
-                    onTap: () =>
-                        controller.selectedFilter.value = InvoiceFilter.all,
+                  Expanded(
+                    child: _FilterChipItem(
+                      label: 'all_categories'.tr,
+                      selected:
+                          controller.selectedFilter.value == InvoiceFilter.all,
+                      onTap: () =>
+                          controller.selectedFilter.value = InvoiceFilter.all,
+                    ),
                   ),
-                  _FilterChipItem(
-                    label:
-                        '${'unpaid_debts_tab'.tr} (${controller.unpaidDebtsCount})',
-                    selected:
-                        controller.selectedFilter.value ==
-                        InvoiceFilter.unpaidDebts,
-                    onTap: () => controller.selectedFilter.value =
-                        InvoiceFilter.unpaidDebts,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 2,
+                    child: _FilterChipItem(
+                      label:
+                          '${'invoices_debts_short_tab'.tr} (${controller.unpaidDebtsCount})',
+                      selected:
+                          controller.selectedFilter.value ==
+                          InvoiceFilter.unpaidDebts,
+                      onTap: () => controller.selectedFilter.value =
+                          InvoiceFilter.unpaidDebts,
+                    ),
                   ),
-                  _FilterChipItem(
-                    label: 'payment_cash'.tr,
-                    selected:
-                        controller.selectedFilter.value == InvoiceFilter.cash,
-                    onTap: () =>
-                        controller.selectedFilter.value = InvoiceFilter.cash,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _FilterChipItem(
+                      label: 'payment_cash'.tr,
+                      selected:
+                          controller.selectedFilter.value == InvoiceFilter.cash,
+                      onTap: () =>
+                          controller.selectedFilter.value = InvoiceFilter.cash,
+                    ),
                   ),
-                  _FilterChipItem(
-                    label: 'payment_credit'.tr,
-                    selected:
-                        controller.selectedFilter.value == InvoiceFilter.credit,
-                    onTap: () =>
-                        controller.selectedFilter.value = InvoiceFilter.credit,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _FilterChipItem(
+                      label: 'invoices_credit_short_tab'.tr,
+                      selected:
+                          controller.selectedFilter.value ==
+                          InvoiceFilter.credit,
+                      onTap: () => controller.selectedFilter.value =
+                          InvoiceFilter.credit,
+                    ),
                   ),
                 ],
               ),
@@ -526,12 +534,44 @@ class _FilterChipItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Material(
+      color: selected
+          ? colorScheme.primary.withValues(alpha: 0.14)
+          : colorScheme.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? colorScheme.primary
+                  : colorScheme.outlineVariant,
+              width: selected ? 1.3 : 1,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

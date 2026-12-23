@@ -8,6 +8,7 @@ import 'package:product_app/core/network/network_service.dart';
 import 'package:product_app/core/services/app_settings_service.dart';
 import 'package:product_app/core/services/invoice_pdf_service.dart';
 import 'package:product_app/core/services/notification_service.dart';
+import 'package:product_app/core/services/pdf_font_helper.dart';
 import 'package:product_app/core/storage/token_storage_service.dart';
 import 'package:product_app/features/categories/data/repositories/category_repository.dart';
 import 'package:product_app/features/categories/presentation/controllers/category_controller.dart';
@@ -672,6 +673,53 @@ void main() {
       expect(String.fromCharCodes(arBytes.take(4)), '%PDF');
       expect(enBytes.length, greaterThan(1000));
       expect(String.fromCharCodes(enBytes.take(4)), '%PDF');
+    },
+  );
+
+  test(
+    'PdfFontHelper.formatPdfCurrency formats all 12 currencies cleanly in Arabic and ISO codes in English',
+    () {
+      const expectedEn = <String, String>{
+        'ر.ي': 'YER',
+        'ر.س': 'SAR',
+        'د.إ': 'AED',
+        'ر.ق': 'QAR',
+        'د.ك': 'KWD',
+        'د.ب': 'BHD',
+        'ر.ع': 'OMR',
+        'ج.م': 'EGP',
+        'د.أ': 'JOD',
+        'د.ع': 'IQD',
+        r'$': 'USD',
+        '€': 'EUR',
+      };
+      const expectedAr = <String, String>{
+        'ر.ي': 'ريال يمني',
+        'ر.س': 'ريال سعودي',
+        'د.إ': 'درهم',
+        'ر.ق': 'ريال قطري',
+        'د.ك': 'دينار',
+        'د.ب': 'دينار',
+        'ر.ع': 'ريال عماني',
+        'ج.م': 'جنيه',
+        'د.أ': 'دينار',
+        'د.ع': 'دينار',
+        r'$': r'$',
+        '€': '€',
+      };
+
+      for (final entry in expectedEn.entries) {
+        expect(
+          PdfFontHelper.formatPdfCurrency(entry.key, false),
+          entry.value,
+        );
+      }
+      for (final entry in expectedAr.entries) {
+        expect(
+          PdfFontHelper.formatPdfCurrency(entry.key, true),
+          entry.value,
+        );
+      }
     },
   );
 }

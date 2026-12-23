@@ -149,7 +149,7 @@ class AppTranslations extends Translations {
     'product_name_label': 'اسم المنتج',
     'product_name_hint': 'أدخل اسم المنتج',
     'price_label': 'السعر',
-    'price_hint': 'أدخل سعر المنتج',
+    'price_hint': '0',
     'price_prefix': 'السعر:',
     'edit': 'تعديل',
     'delete': 'حذف',
@@ -225,10 +225,10 @@ class AppTranslations extends Translations {
     'err_product_read_failed': 'تعذّر قراءة بيانات المنتج.',
 
     // Phase 2 — Inventory Upgraded, Categories & Barcode
-    'search_products_hint': 'ابحث باسم المنتج أو الباركود...',
+    'search_products_hint': 'ابحث بالاسم أو الباركود',
     'scan_barcode': 'مسح الباركود',
     'barcode_label': 'الباركود',
-    'barcode_hint': 'أدخل الباركود أو امسحه بالكاميرا',
+    'barcode_hint': 'الباركود (اختياري)',
     'barcode_scanner_title': 'مسح الباركود',
     'barcode_scanner_hint': 'وجّه الكاميرا نحو الرمز الشريطي للمنتج',
     'toggle_flash': 'المصباح',
@@ -240,11 +240,11 @@ class AppTranslations extends Translations {
     'category_label': 'القسم',
     'sale_price_label': 'سعر البيع',
     'cost_price_label': 'سعر الشراء',
-    'cost_price_hint': 'أدخل سعر الشراء (اختياري)',
-    'stock_quantity_label': 'الكمية المتوفرة',
-    'stock_quantity_hint': 'أدخل الكمية الحالية',
-    'min_stock_alert_label': 'حد التنبيه للنواقص',
-    'min_stock_alert_hint': 'مثال: 5',
+    'cost_price_hint': '0',
+    'stock_quantity_label': 'الكمية',
+    'stock_quantity_hint': '0',
+    'min_stock_alert_label': 'حد التنبيه',
+    'min_stock_alert_hint': '5',
     'quantity_prefix': 'المتوفر:',
     'cost_prefix': 'الشراء:',
     'val_cost_price_invalid': 'يرجى إدخال سعر شراء صحيح (صفر أو أكثر).',
@@ -314,7 +314,7 @@ class AppTranslations extends Translations {
         'تمت مزامنة @count من التغييرات المعلّقة مع المتجر بنجاح.',
 
     // Phase 3 — POS, Invoices, Debts & PDF
-    'pos_search_hint': 'ابحث عن منتج لإضافته للسلة أو امسح الباركود...',
+    'pos_search_hint': 'ابحث بالاسم أو الباركود',
     'clear_cart': 'تفريغ السلة',
     'cart_title': 'سلة المبيعات',
     'cart_items_count': '@count أصناف في السلة',
@@ -344,7 +344,7 @@ class AppTranslations extends Translations {
     'cashier_label': 'البائع',
     'qty_short': 'الكمية',
     'line_total_label': 'المجموع',
-    'receipt_thank_you': 'شكراً لتعاملكم معنا!',
+    'receipt_thank_you': 'شكرا لتعاملكم معنا!',
     'share_invoice_pdf': 'مشاركة الفاتورة (PDF)',
     'pdf_share_failed': 'تعذّر تجهيز ملف الفاتورة، يرجى المحاولة مجدداً.',
     'new_sale_button': 'بيع جديد',
@@ -581,12 +581,12 @@ class AppTranslations extends Translations {
     'product_expired_badge': 'منتهي الصلاحية',
     'product_expiring_days_badge': 'ينتهي خلال @days يوم',
     'units_section_title': 'الوحدات (مثل حبة / كرتون)',
-    'base_unit_name_label': 'الوحدة الأساسية',
-    'base_unit_name_hint': 'مثال: حبة',
+    'base_unit_name_label': 'الوحدة الصغرى',
+    'base_unit_name_hint': 'حبة',
     'secondary_unit_name_label': 'الوحدة الكبرى',
-    'secondary_unit_name_hint': 'مثال: كرتون',
-    'secondary_unit_factor_label': 'العدد في الوحدة الكبرى',
-    'secondary_unit_price_label': 'سعر الوحدة الكبرى',
+    'secondary_unit_name_hint': 'كرتون',
+    'secondary_unit_factor_label': 'عدد الوحدات',
+    'secondary_unit_price_label': 'سعر الكبرى',
     'val_secondary_factor_invalid': 'يجب أن يكون العدد أكبر من 1.',
     'unit_base_default': 'حبة',
 
@@ -765,6 +765,28 @@ class AppTranslations extends Translations {
     'continuous_scan_added_prefix': 'تمت الإضافة: @name',
     'continuous_scan_cart_badge': 'السلة: @count',
     'done_button': 'تم',
+    'invoices_debts_short_tab': 'ديون',
+    'invoices_credit_short_tab': 'آجل',
+    'val_saudi_phone_invalid':
+        'أدخل رقماً سعودياً صحيحاً من 9 أرقام يبدأ بـ 5 (مثل 50 أو 55)',
+    'val_uae_phone_invalid':
+        'أدخل رقماً إماراتياً صحيحاً من 9 أرقام يبدأ بـ 50 أو 52 أو 54 أو 55 أو 56 أو 58',
+    'val_qatar_phone_invalid':
+        'أدخل رقماً قطرياً صحيحاً من 8 أرقام يبدأ بـ 3 أو 5 أو 6 أو 7',
+    'val_kuwait_phone_invalid':
+        'أدخل رقماً كويتياً صحيحاً من 8 أرقام يبدأ بـ 4 أو 5 أو 6 أو 9',
+    'val_bahrain_phone_invalid':
+        'أدخل رقماً بحرينياً صحيحاً من 8 أرقام يبدأ بـ 3 أو 66',
+    'val_oman_phone_invalid':
+        'أدخل رقماً عمانياً صحيحاً من 8 أرقام يبدأ بـ 7 أو 9',
+    'val_egypt_phone_invalid':
+        'أدخل رقماً مصرياً صحيحاً من 10 أرقام يبدأ بـ 10 أو 11 أو 12 أو 15',
+    'val_jordan_phone_invalid':
+        'أدخل رقماً أردنياً صحيحاً من 9 أرقام يبدأ بـ 77 أو 78 أو 79',
+    'val_iraq_phone_invalid':
+        'أدخل رقماً عراقياً صحيحاً من 10 أرقام يبدأ بـ 75 أو 77 أو 78 أو 79',
+    'val_us_phone_invalid':
+        'أدخل رقماً صحيحاً من 10 أرقام يبدأ برقم بين 2 و9',
   };
 
   static const Map<String, String> _en = {
@@ -912,7 +934,7 @@ class AppTranslations extends Translations {
     'product_name_label': 'Product Name',
     'product_name_hint': 'Enter product name',
     'price_label': 'Price',
-    'price_hint': 'Enter product price',
+    'price_hint': '0',
     'price_prefix': 'Price:',
     'edit': 'Edit',
     'delete': 'Delete',
@@ -993,10 +1015,10 @@ class AppTranslations extends Translations {
     'err_product_read_failed': 'Could not read product details.',
 
     // Phase 2 — Inventory Upgraded, Categories & Barcode
-    'search_products_hint': 'Search by product name or barcode...',
+    'search_products_hint': 'Search name or barcode',
     'scan_barcode': 'Scan Barcode',
     'barcode_label': 'Barcode',
-    'barcode_hint': 'Enter or scan product barcode',
+    'barcode_hint': 'Barcode (optional)',
     'barcode_scanner_title': 'Scan Barcode',
     'barcode_scanner_hint': 'Point your camera at the product barcode',
     'toggle_flash': 'Flash',
@@ -1008,11 +1030,11 @@ class AppTranslations extends Translations {
     'category_label': 'Category',
     'sale_price_label': 'Sale Price',
     'cost_price_label': 'Cost Price',
-    'cost_price_hint': 'Enter cost price (optional)',
-    'stock_quantity_label': 'Stock Quantity',
-    'stock_quantity_hint': 'Enter current quantity',
-    'min_stock_alert_label': 'Low Stock Alert Level',
-    'min_stock_alert_hint': 'e.g., 5',
+    'cost_price_hint': '0',
+    'stock_quantity_label': 'Quantity',
+    'stock_quantity_hint': '0',
+    'min_stock_alert_label': 'Min Alert',
+    'min_stock_alert_hint': '5',
     'quantity_prefix': 'In stock:',
     'cost_prefix': 'Cost:',
     'val_cost_price_invalid': 'Please enter a valid cost price (zero or more).',
@@ -1085,7 +1107,7 @@ class AppTranslations extends Translations {
         'Successfully synced @count pending changes with your store.',
 
     // Phase 3 — POS, Invoices, Debts & PDF
-    'pos_search_hint': 'Search products to add to cart or scan barcode...',
+    'pos_search_hint': 'Search name or barcode',
     'clear_cart': 'Clear Cart',
     'cart_title': 'Sales Cart',
     'cart_items_count': '@count items in cart',
@@ -1368,11 +1390,11 @@ class AppTranslations extends Translations {
     'product_expiring_days_badge': 'Expires in @days d',
     'units_section_title': 'Units (e.g., Piece / Carton)',
     'base_unit_name_label': 'Base Unit',
-    'base_unit_name_hint': 'e.g., Piece',
+    'base_unit_name_hint': 'Piece',
     'secondary_unit_name_label': 'Bulk Unit',
-    'secondary_unit_name_hint': 'e.g., Carton',
-    'secondary_unit_factor_label': 'Units per Bulk Pack',
-    'secondary_unit_price_label': 'Bulk Unit Price',
+    'secondary_unit_name_hint': 'Carton',
+    'secondary_unit_factor_label': 'Units / Pack',
+    'secondary_unit_price_label': 'Bulk Price',
     'val_secondary_factor_invalid': 'Factor must be greater than 1.',
     'unit_base_default': 'Piece',
 
@@ -1551,5 +1573,27 @@ class AppTranslations extends Translations {
     'continuous_scan_added_prefix': 'Added: @name',
     'continuous_scan_cart_badge': 'Cart: @count',
     'done_button': 'Done',
+    'invoices_debts_short_tab': 'Debts',
+    'invoices_credit_short_tab': 'Credit',
+    'val_saudi_phone_invalid':
+        'Enter a valid 9-digit Saudi number starting with 5 (e.g., 50 or 55)',
+    'val_uae_phone_invalid':
+        'Enter a valid 9-digit UAE number starting with 50, 52, 54, 55, 56, or 58',
+    'val_qatar_phone_invalid':
+        'Enter a valid 8-digit Qatari number starting with 3, 5, 6, or 7',
+    'val_kuwait_phone_invalid':
+        'Enter a valid 8-digit Kuwaiti number starting with 4, 5, 6, or 9',
+    'val_bahrain_phone_invalid':
+        'Enter a valid 8-digit Bahraini number starting with 3 or 66',
+    'val_oman_phone_invalid':
+        'Enter a valid 8-digit Omani number starting with 7 or 9',
+    'val_egypt_phone_invalid':
+        'Enter a valid 10-digit Egyptian number starting with 10, 11, 12, or 15',
+    'val_jordan_phone_invalid':
+        'Enter a valid 9-digit Jordanian number starting with 77, 78, or 79',
+    'val_iraq_phone_invalid':
+        'Enter a valid 10-digit Iraqi number starting with 75, 77, 78, or 79',
+    'val_us_phone_invalid':
+        'Enter a valid 10-digit number starting with 2 to 9',
   };
 }

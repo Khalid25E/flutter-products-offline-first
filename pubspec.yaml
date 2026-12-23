@@ -81,6 +81,8 @@ flutter:
     - assets/icon/app_icon.png
     - assets/fonts/Cairo-Regular.ttf
     - assets/fonts/Cairo-Bold.ttf
+    - assets/fonts/Tajawal-Regular.ttf
+    - assets/fonts/Tajawal-Bold.ttf
 
 flutter_launcher_icons:
   android: true

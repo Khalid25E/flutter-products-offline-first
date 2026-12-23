@@ -186,7 +186,7 @@ class PosView extends GetView<PosController> {
                     decoration: InputDecoration(
                       hintText: 'pos_search_hint'.tr,
                       prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: controller.searchQuery.value.isNotEmpty
+                      suffixIcon: controller.hasSearchText.value
                           ? IconButton(
                               onPressed: controller.clearSearch,
                               icon: const Icon(Icons.close_rounded, size: 18),
@@ -219,7 +219,7 @@ class PosView extends GetView<PosController> {
         // Quick Product Picker List
         Expanded(
           child: Obx(() {
-            final products = controller.availableProducts;
+            final products = controller.visibleProducts;
             if (products.isEmpty) {
               return Center(
                 child: Column(
@@ -244,11 +244,19 @@ class PosView extends GetView<PosController> {
               );
             }
 
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              itemCount: products.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
+            return NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.pixels >=
+                    notification.metrics.maxScrollExtent - 250) {
+                  controller.loadMoreProducts();
+                }
+                return false;
+              },
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                itemCount: products.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
                 final product = products[index];
                 final isOutOfStock = product.stockQuantity <= 0;
                 final totalBaseInCart = controller.baseUnitsInCartFor(
@@ -396,6 +404,7 @@ class PosView extends GetView<PosController> {
                   ),
                 );
               },
+            ),
             );
           }),
         ),

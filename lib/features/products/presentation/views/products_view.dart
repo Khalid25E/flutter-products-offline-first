@@ -87,7 +87,7 @@ class ProductsView extends GetView<ProductController> {
           );
         }
 
-        final visibleItems = controller.filteredProducts;
+        final visibleItems = controller.visibleProducts;
         final categories =
             categoryController?.categories.toList() ?? const <CategoryModel>[];
         final isFiltering =
@@ -110,7 +110,7 @@ class ProductsView extends GetView<ProductController> {
                       decoration: InputDecoration(
                         hintText: 'search_products_hint'.tr,
                         prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: controller.searchQuery.value.isNotEmpty
+                        suffixIcon: controller.hasSearchText.value
                             ? IconButton(
                                 onPressed: controller.clearSearch,
                                 icon: const Icon(Icons.close_rounded, size: 18),
@@ -248,31 +248,41 @@ class ProductsView extends GetView<ProductController> {
                         await controller.sync();
                         await categoryController?.sync();
                       },
-                      child: ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                        itemCount: visibleItems.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final product = visibleItems[index];
-                          return _ProductCard(
-                            product: product,
-                            currency: controller.currency,
-                            canManage: canManage,
-                            canDelete: canDelete,
-                            canViewCost: canViewCost,
-                            onEdit: () => _openProductSheet(
-                              context,
-                              product: product,
-                              categories: categories,
-                              canViewCost: canViewCost,
-                            ),
-                            onDelete: () => _showDualDeleteDialog(
-                              context,
-                              product,
-                            ),
-                          );
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.metrics.pixels >=
+                              notification.metrics.maxScrollExtent - 250) {
+                            controller.loadMoreProducts();
+                          }
+                          return false;
                         },
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                          itemCount: visibleItems.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final product = visibleItems[index];
+                            return _ProductCard(
+                              product: product,
+                              currency: controller.currency,
+                              canManage: canManage,
+                              canDelete: canDelete,
+                              canViewCost: canViewCost,
+                              onEdit: () => _openProductSheet(
+                                context,
+                                product: product,
+                                categories: categories,
+                                canViewCost: canViewCost,
+                              ),
+                              onDelete: () => _showDualDeleteDialog(
+                                context,
+                                product,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
             ),

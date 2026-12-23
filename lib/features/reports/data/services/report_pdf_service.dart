@@ -38,6 +38,10 @@ class ReportPdfService {
   }) async {
     final fonts = await PdfFontHelper.loadCairoFonts();
     final isArabicLocale = Get.locale?.languageCode != 'en';
+    final pdfCurrency = PdfFontHelper.formatPdfCurrency(
+      currency,
+      isArabicLocale,
+    );
     final pageDirection = isArabicLocale
         ? pw.TextDirection.rtl
         : pw.TextDirection.ltr;
@@ -64,38 +68,42 @@ class ReportPdfService {
     final summaryRows = <(String, String, bool)>[
       (
         'report_total_sales'.tr,
-        '${_fmt(report.totalSales)} $currency  (${'report_invoices_count_short'.trParams({'count': '${report.invoicesCount}'})})',
+        '${_fmt(report.totalSales)} $pdfCurrency  (${'report_invoices_count_short'.trParams({'count': '${report.invoicesCount}'})})',
         false,
       ),
-      ('report_cash_sales'.tr, '${_fmt(report.cashSales)} $currency', false),
+      (
+        'report_cash_sales'.tr,
+        '${_fmt(report.cashSales)} $pdfCurrency',
+        false,
+      ),
       (
         'report_credit_sales'.tr,
-        '${_fmt(report.creditSales)} $currency',
+        '${_fmt(report.creditSales)} $pdfCurrency',
         false,
       ),
       (
         'report_sales_profit'.tr,
-        '${_fmt(report.totalSalesProfit)} $currency',
+        '${_fmt(report.totalSalesProfit)} $pdfCurrency',
         false,
       ),
       (
         'report_operating_expenses'.tr,
-        '${_fmt(report.totalExpenses)} $currency',
+        '${_fmt(report.totalExpenses)} $pdfCurrency',
         false,
       ),
       (
         'report_real_net_profit'.tr,
-        '${_fmt(report.realNetProfit)} $currency',
+        '${_fmt(report.realNetProfit)} $pdfCurrency',
         true,
       ),
       (
         'report_period_purchases'.tr,
-        '${_fmt(report.totalPurchases)} $currency',
+        '${_fmt(report.totalPurchases)} $pdfCurrency',
         false,
       ),
       (
         'report_unpaid_debts'.tr,
-        '${_fmt(report.totalUnpaidDebts)} $currency  (${report.unpaidDebtsCount})',
+        '${_fmt(report.totalUnpaidDebts)} $pdfCurrency  (${report.unpaidDebtsCount})',
         false,
       ),
     ];
@@ -299,7 +307,7 @@ class ReportPdfService {
                   final cells = [
                     item.productName,
                     '${item.totalQuantity}',
-                    '${_fmt(item.totalRevenue)} $currency',
+                    '${_fmt(item.totalRevenue)} $pdfCurrency',
                   ];
                   return pw.TableRow(
                     children: cells
@@ -376,7 +384,7 @@ class ReportPdfService {
                   final cells = [
                     item.label,
                     '${item.count}',
-                    '${_fmt(item.totalAmount)} $currency',
+                    '${_fmt(item.totalAmount)} $pdfCurrency',
                   ];
                   return pw.TableRow(
                     children: cells

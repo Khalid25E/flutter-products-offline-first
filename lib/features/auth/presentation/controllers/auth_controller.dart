@@ -7,6 +7,7 @@ import '../../../../core/network/api_error_handler.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/repositories/auth_repository.dart';
+import '../widgets/country_code_picker_field.dart';
 
 class AuthController extends GetxController {
   AuthController({required this._authRepository});
@@ -37,7 +38,6 @@ class AuthController extends GetxController {
     r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
   );
 
-  static final RegExp _yemenPhoneRegex = RegExp(r'^7[01378]\d{7}$');
   static final RegExp _intlPhoneRegex = RegExp(r'^\d{8,12}$');
 
   /// Normalizes a phone number by converting Arabic/Persian numerals to English,
@@ -65,9 +65,11 @@ class AuthController extends GetxController {
     if (normalized.isEmpty) {
       return 'val_phone_required'.tr;
     }
-    if (countryCode.trim() == '+967') {
-      if (!_yemenPhoneRegex.hasMatch(normalized)) {
-        return 'val_yemen_phone_invalid'.tr;
+    final country = CountryDialCodes.tryFindByCode(countryCode);
+    if (country != null) {
+      final regex = RegExp(country.phonePattern);
+      if (!regex.hasMatch(normalized)) {
+        return country.errorKey.tr;
       }
       return null;
     }

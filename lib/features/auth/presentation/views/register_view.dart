@@ -218,9 +218,9 @@ class _RegisterViewState extends State<RegisterView> {
                                         ),
                                     decoration: InputDecoration(
                                       labelText: 'mobile_number_label'.tr,
-                                      hintText: _selectedCountryCode == '+967'
-                                          ? '77XXXXXXX'
-                                          : 'mobile_number_hint'.tr,
+                                      hintText: CountryDialCodes.findByCode(
+                                        _selectedCountryCode,
+                                      ).exampleHint,
                                       prefixIcon: const Icon(
                                         Icons.phone_android_rounded,
                                       ),

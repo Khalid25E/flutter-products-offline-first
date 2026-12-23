@@ -14,6 +14,7 @@ import 'package:product_app/core/routes/app_routes.dart';
 import 'package:product_app/core/services/app_settings_service.dart';
 import 'package:product_app/core/storage/token_storage_service.dart';
 import 'package:product_app/core/theme/app_theme.dart';
+import 'package:product_app/core/widgets/currency_dropdown_field.dart';
 import 'package:product_app/features/auth/data/models/auth_response_model.dart';
 import 'package:product_app/features/auth/data/repositories/auth_repository.dart';
 import 'package:product_app/features/auth/presentation/bindings/auth_binding.dart';
@@ -22,6 +23,7 @@ import 'package:product_app/features/auth/presentation/views/forgot_password_vie
 import 'package:product_app/features/auth/presentation/views/login_view.dart';
 import 'package:product_app/features/auth/presentation/views/reset_password_view.dart';
 import 'package:product_app/features/auth/presentation/views/verify_otp_view.dart';
+import 'package:product_app/features/auth/presentation/widgets/country_code_picker_field.dart';
 import 'package:product_app/features/settings/data/repositories/store_settings_repository.dart';
 import 'package:product_app/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:product_app/features/settings/presentation/views/settings_view.dart';
@@ -588,6 +590,65 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(ErrorWidget), findsNothing);
       expect(find.byType(LoginView), findsOneWidget);
+    },
+  );
+
+  test(
+    'Per-country telecom phone validation handles leading zeros and enforces carrier formats across all unified countries',
+    () {
+      // Every country dial code maps to a supported currency
+      final currencySymbols = CurrencyDropdownField.supportedCurrencies
+          .map((c) => c.symbol)
+          .toSet();
+      for (final country in CountryDialCodes.supported) {
+        expect(currencySymbols.contains(country.currencySymbol), isTrue);
+      }
+
+      // Valid numbers (with & without leading 0 and Arabic numerals)
+      final validCases = <(String, String)>[
+        ('+967', '0771234567'),
+        ('+966', '0551234567'),
+        ('+971', '0501234567'),
+        ('+974', '55123456'),
+        ('+965', '99123456'),
+        ('+973', '36123456'),
+        ('+973', '66123456'),
+        ('+968', '91234567'),
+        ('+20', '٠١٠١٢٣٤٥٦٧٨'),
+        ('+962', '0791234567'),
+        ('+964', '07712345678'),
+        ('+1', '2025550199'),
+      ];
+      for (final (code, number) in validCases) {
+        expect(
+          AuthController.validatePhoneNumber(number, countryCode: code),
+          isNull,
+          reason: 'Expected $number to be valid for $code',
+        );
+      }
+
+      // Invalid carrier prefixes or wrong lengths must be rejected with country-specific error
+      final invalidCases = <(String, String)>[
+        ('+967', '721234567'),
+        ('+966', '511234567'), // invalid Saudi carrier 51
+        ('+966', '55123456'), // 8 digits instead of 9
+        ('+971', '511234567'), // invalid UAE carrier 51
+        ('+974', '44123456'), // Qatar must start with 3/5/6/7
+        ('+965', '22123456'), // Kuwait mobile starts with 4/5/6/9
+        ('+973', '65123456'), // Bahrain mobile starts with 3 or 66
+        ('+968', '81234567'), // Oman mobile starts with 7 or 9
+        ('+20', '01312345678'), // Egypt mobile starts with 10/11/12/15
+        ('+962', '0761234567'), // Jordan mobile starts with 77/78/79
+        ('+964', '07612345678'), // Iraq mobile starts with 75/77/78/79
+        ('+1', '1025550199'), // US/CA cannot start with 1
+      ];
+      for (final (code, number) in invalidCases) {
+        expect(
+          AuthController.validatePhoneNumber(number, countryCode: code),
+          isNotNull,
+          reason: 'Expected $number to be rejected for $code',
+        );
+      }
     },
   );
 }

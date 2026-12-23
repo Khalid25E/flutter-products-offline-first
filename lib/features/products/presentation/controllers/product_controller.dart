@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -30,13 +32,18 @@ class ProductController extends GetxController {
   final errorMessage = ''.obs;
   final pendingCount = 0.obs;
 
+  static const int pageSize = 40;
+
   final searchQuery = ''.obs;
+  final hasSearchText = false.obs;
+  final visibleLimit = pageSize.obs;
   final selectedCategoryId = RxnInt();
   final lowStockOnly = false.obs;
   final expiringSoonOnly = false.obs;
   final searchController = TextEditingController();
 
   Worker? _networkWorker;
+  Timer? _searchDebounce;
 
   NotificationService? get _notif =>
       _notificationService ??
@@ -91,6 +98,20 @@ class ProductController extends GetxController {
     }).toList();
   }
 
+  List<ProductModel> get visibleProducts {
+    final all = filteredProducts;
+    final limit = visibleLimit.value;
+    if (all.length <= limit) return all;
+    return all.take(limit).toList();
+  }
+
+  bool get hasMoreProducts => filteredProducts.length > visibleLimit.value;
+
+  void loadMoreProducts() {
+    if (!hasMoreProducts) return;
+    visibleLimit.value += pageSize;
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -104,36 +125,56 @@ class ProductController extends GetxController {
 
   @override
   void onClose() {
+    _searchDebounce?.cancel();
     _networkWorker?.dispose();
     searchController.dispose();
     super.onClose();
   }
 
   void updateSearch(String value) {
-    searchQuery.value = value;
+    hasSearchText.value = value.isNotEmpty;
+    _searchDebounce?.cancel();
+    if (value.trim().isEmpty) {
+      searchQuery.value = '';
+      visibleLimit.value = pageSize;
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      searchQuery.value = value;
+      visibleLimit.value = pageSize;
+    });
   }
 
   void applyBarcodeSearch(String barcode) {
+    _searchDebounce?.cancel();
     final cleaned = barcode.trim();
     searchController.text = cleaned;
+    hasSearchText.value = cleaned.isNotEmpty;
     searchQuery.value = cleaned;
+    visibleLimit.value = pageSize;
   }
 
   void clearSearch() {
+    _searchDebounce?.cancel();
     searchController.clear();
+    hasSearchText.value = false;
     searchQuery.value = '';
+    visibleLimit.value = pageSize;
   }
 
   void selectCategory(int? categoryId) {
     selectedCategoryId.value = categoryId;
+    visibleLimit.value = pageSize;
   }
 
   void toggleLowStockOnly() {
     lowStockOnly.value = !lowStockOnly.value;
+    visibleLimit.value = pageSize;
   }
 
   void toggleExpiringSoonOnly() {
     expiringSoonOnly.value = !expiringSoonOnly.value;
+    visibleLimit.value = pageSize;
   }
 
   Future<void> _refreshFromLocal() async {

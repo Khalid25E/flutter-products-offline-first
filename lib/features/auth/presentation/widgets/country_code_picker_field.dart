@@ -7,12 +7,20 @@ class CountryDialOption {
     required this.dialCode,
     required this.nameAr,
     required this.nameEn,
+    required this.currencySymbol,
+    required this.phonePattern,
+    required this.exampleHint,
+    required this.errorKey,
   });
 
   final String flag;
   final String dialCode;
   final String nameAr;
   final String nameEn;
+  final String currencySymbol;
+  final String phonePattern;
+  final String exampleHint;
+  final String errorKey;
 
   String localizedName(bool isArabic) => isArabic ? nameAr : nameEn;
 }
@@ -20,87 +28,131 @@ class CountryDialOption {
 class CountryDialCodes {
   CountryDialCodes._();
 
+  /// Unified country list aligned 1-to-1 with CurrencyDropdownField currencies
+  /// (with international Euro € remaining available in CurrencyDropdownField).
   static const List<CountryDialOption> supported = [
     CountryDialOption(
       flag: '🇾🇪',
       dialCode: '+967',
       nameAr: 'اليمن',
       nameEn: 'Yemen',
+      currencySymbol: 'ر.ي',
+      phonePattern: r'^7[01378]\d{7}$',
+      exampleHint: '77XXXXXXX',
+      errorKey: 'val_yemen_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇸🇦',
       dialCode: '+966',
       nameAr: 'السعودية',
       nameEn: 'Saudi Arabia',
+      currencySymbol: 'ر.س',
+      phonePattern: r'^5[03456789]\d{7}$',
+      exampleHint: '5XXXXXXXX',
+      errorKey: 'val_saudi_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇦🇪',
       dialCode: '+971',
       nameAr: 'الإمارات',
       nameEn: 'UAE',
+      currencySymbol: 'د.إ',
+      phonePattern: r'^5[024568]\d{7}$',
+      exampleHint: '50XXXXXXX',
+      errorKey: 'val_uae_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇶🇦',
       dialCode: '+974',
       nameAr: 'قطر',
       nameEn: 'Qatar',
+      currencySymbol: 'ر.ق',
+      phonePattern: r'^[3567]\d{7}$',
+      exampleHint: '5XXXXXXX',
+      errorKey: 'val_qatar_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇰🇼',
       dialCode: '+965',
       nameAr: 'الكويت',
       nameEn: 'Kuwait',
+      currencySymbol: 'د.ك',
+      phonePattern: r'^[4569]\d{7}$',
+      exampleHint: '5XXXXXXX',
+      errorKey: 'val_kuwait_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇧🇭',
       dialCode: '+973',
       nameAr: 'البحرين',
       nameEn: 'Bahrain',
+      currencySymbol: 'د.ب',
+      phonePattern: r'^(3\d|66)\d{6}$',
+      exampleHint: '3XXXXXXX',
+      errorKey: 'val_bahrain_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇴🇲',
       dialCode: '+968',
       nameAr: 'عُمان',
       nameEn: 'Oman',
+      currencySymbol: 'ر.ع',
+      phonePattern: r'^[79]\d{7}$',
+      exampleHint: '9XXXXXXX',
+      errorKey: 'val_oman_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇪🇬',
       dialCode: '+20',
       nameAr: 'مصر',
       nameEn: 'Egypt',
+      currencySymbol: 'ج.م',
+      phonePattern: r'^1[0125]\d{8}$',
+      exampleHint: '10XXXXXXXX',
+      errorKey: 'val_egypt_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇯🇴',
       dialCode: '+962',
       nameAr: 'الأردن',
       nameEn: 'Jordan',
+      currencySymbol: 'د.أ',
+      phonePattern: r'^7[789]\d{7}$',
+      exampleHint: '79XXXXXXX',
+      errorKey: 'val_jordan_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇮🇶',
       dialCode: '+964',
       nameAr: 'العراق',
       nameEn: 'Iraq',
+      currencySymbol: 'د.ع',
+      phonePattern: r'^7[5789]\d{8}$',
+      exampleHint: '77XXXXXXXX',
+      errorKey: 'val_iraq_phone_invalid',
     ),
     CountryDialOption(
       flag: '🇺🇸',
       dialCode: '+1',
-      nameAr: 'الولايات المتحدة',
-      nameEn: 'United States',
-    ),
-    CountryDialOption(
-      flag: '🇬🇧',
-      dialCode: '+44',
-      nameAr: 'المملكة المتحدة',
-      nameEn: 'United Kingdom',
+      nameAr: 'أمريكا / كندا',
+      nameEn: 'US / Canada',
+      currencySymbol: r'$',
+      phonePattern: r'^[2-9]\d{9}$',
+      exampleHint: '202XXXXXXX',
+      errorKey: 'val_us_phone_invalid',
     ),
   ];
 
-  static CountryDialOption findByCode(String code) {
+  static CountryDialOption? tryFindByCode(String code) {
     final cleaned = code.trim();
     for (final item in supported) {
       if (item.dialCode == cleaned) return item;
     }
-    return supported.first;
+    return null;
+  }
+
+  static CountryDialOption findByCode(String code) {
+    return tryFindByCode(code) ?? supported.first;
   }
 }
 
@@ -123,8 +175,7 @@ class CountryCodePickerButton extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (sheetContext) {
-        final bottomPadding =
-            MediaQuery.paddingOf(sheetContext).bottom + 16;
+        final bottomPadding = MediaQuery.paddingOf(sheetContext).bottom + 16;
         return SafeArea(
           top: false,
           child: Padding(
@@ -224,7 +275,7 @@ class CountryCodePickerButton extends StatelessWidget {
       onTap: () => _openPicker(context),
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        height: 56,
+        height: 54,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: Theme.of(context).inputDecorationTheme.fillColor,

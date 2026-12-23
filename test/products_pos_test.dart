@@ -1158,4 +1158,82 @@ void main() {
       expect(posController.cartItems.length, 2);
     },
   );
+
+  testWidgets(
+    'ProductsView & ProductController progressively paginate 40 -> 80 on scroll while debounced search finds items across full catalog',
+    (WidgetTester tester) async {
+      final storage = InMemoryTokenStorage();
+      await storage.saveSession(
+        accessToken: 'tok',
+        userEmail: 'owner@store.com',
+        userRole: 'Owner',
+        currency: 'ر.ي',
+      );
+      final dioClient = DioClient(tokenStorage: storage);
+      final network = NetworkService(autoStart: false);
+      network.isOnline.value = false;
+      Get.put<NetworkService>(network);
+
+      final localSource = InMemoryProductLocalSource();
+      final catalog = List<ProductModel>.generate(
+        95,
+        (i) => ProductModel(
+          localId: 'server_bulk_${i + 1}',
+          serverId: i + 1,
+          name: 'منتج رقم ${i + 1}',
+          price: 10 + i.toDouble(),
+          stockQuantity: 10,
+          minStockAlert: 2,
+          barcode: 'BC${1000 + i + 1}',
+          syncStatus: SyncStatus.synced,
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+      );
+      await localSource.upsertAll(catalog);
+
+      final productController = Get.put<ProductController>(
+        ProductController(
+          productRepository: ProductRepository(
+            dioClient: dioClient,
+            localSource: localSource,
+          ),
+          tokenStorage: storage,
+          network: network,
+        ),
+      );
+      await productController.fetchProducts(showLoader: false);
+
+      // Initially shows only 40 items even though 95 exist
+      expect(productController.products.length, 95);
+      expect(productController.visibleProducts.length, 40);
+      expect(productController.hasMoreProducts, isTrue);
+
+      await tester.pumpWidget(
+        wrapTestApp(home: const ProductsView(embedded: true)),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down near the bottom to trigger infinite scroll (+40 -> 80)
+      final listViewFinder = find.byType(ListView).last;
+      await tester.drag(listViewFinder, const Offset(0, -6000));
+      await tester.pumpAndSettle();
+      expect(productController.visibleProducts.length, greaterThanOrEqualTo(80));
+
+      // Search with 250ms debounce finds item #95 across the ENTIRE catalog!
+      productController.updateSearch('منتج رقم 95');
+      // Still debouncing before 250ms
+      expect(productController.searchQuery.value, isEmpty);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(productController.searchQuery.value, 'منتج رقم 95');
+      expect(productController.filteredProducts.length, 1);
+      expect(productController.visibleProducts.length, 1);
+      expect(productController.visibleProducts.first.name, 'منتج رقم 95');
+
+      // Clean up controller timers
+      productController.clearSearch();
+      await tester.pumpAndSettle();
+    },
+  );
 }
